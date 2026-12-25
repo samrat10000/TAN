@@ -2,7 +2,7 @@ import * as T from 'three'
 import {TIERS, firstTier, Governor} from './quality.js'
 import {loadMaterials} from './materials.js'
 import {buildVillage, groundHeight, snowHeight, collide, rayHit} from './village.js'
-import {sky, snowfall, halos, smoke, flames, Sparkles, Footprints, tick} from './effects.js'
+import {sky, setNight, snowfall, halos, smoke, flames, Sparkles, Footprints, tick} from './effects.js'
 import {Actor, assetLoader, loadModel, shareMaterials} from './actors.js'
 import {Controls} from './controls.js'
 import {makePresent} from './presents.js'
@@ -17,7 +17,7 @@ const wait = s => new Promise(r => timers.push({t: s, r})), timers = []
 
 // ---- Saved progress
 const KEY = 'snowfall.v1'
-const save = {found: [], met: false, follow: false, hugs: 0, sound: true, quality: 'auto', x: 0, z: 14.4, yaw: Math.PI, room: '', together: []}
+const save = {found: [], met: false, follow: false, hugs: 0, sound: true, quality: 'auto', sky: 'night', x: 0, z: 14.4, yaw: Math.PI, room: '', together: []}
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch { /* private mode: play without saving */ }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* see above */ } }
 
@@ -39,7 +39,7 @@ const governor = new Governor(s => { scale = s; resize() })
 addEventListener('resize', resize)
 
 // ---- Light
-scene.add(new T.HemisphereLight('#8ea9ea', '#4a4460', 1.25))
+const ambient = new T.HemisphereLight('#8ea9ea', '#4a4460', 1.25); scene.add(ambient)
 const moon = new T.DirectionalLight('#a9c0ff', 1.75), moonDir = V(9, 13, -12); scene.add(moon, moon.target)
 if (tier.shadow) { moon.castShadow = true; moon.shadow.mapSize.setScalar(tier.shadow); Object.assign(moon.shadow.camera, {left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 60}); moon.shadow.bias = -.0005; moon.shadow.normalBias = .045; moon.shadow.radius = 3 }
 const fill = new T.DirectionalLight('#ffdcb8', 1.05); scene.add(fill, fill.target)
@@ -81,8 +81,17 @@ world.glows.push({p: V(0, 5.65, .1), size: 2.6, color: '#ffb455', a: .42, flicke
 
 { // Reflections for brass, glass and ice, taken from our own sky
   const pm = new T.PMREMGenerator(gl), s = new T.Scene(), d = sky(); s.add(d); for (const [x, y, z, c] of [[5, 1, 3, '#ff9a45'], [-5, 0, 2, '#ff8a3a'], [0, 2, -6, '#ffb060'], [2, -3, 1, '#33456e']]) { const b = new T.Mesh(new T.SphereGeometry(1.1), new T.MeshBasicMaterial({color: new T.Color(c).multiplyScalar(3)})); b.position.set(x, y, z); s.add(b) }
-  scene.environment = pm.fromScene(s, .05, .1, 300).texture; scene.environmentIntensity = .6; pm.dispose()
+  scene.environment = pm.fromScene(s, .05, .1, 300).texture; pm.dispose()
 }
+// Night leaves the village to its own lights. Dusk is the softer, brighter evening.
+let glow = 1
+function paintSky() {
+  const n = save.sky !== 'dusk'; setNight(n ? 1 : 0); scene.fog.color.set(n ? '#060a18' : '#33497c'); scene.fog.density = n ? .013 : .0165; scene.environmentIntensity = n ? .13 : .6
+  ambient.intensity = n ? .24 : 1.25; moon.intensity = n ? .16 : 1.75; fill.intensity = n ? .62 : 1.05; glow = n ? 1.7 : 1
+  for (const l of lamps) l.l.distance = n ? 10 : 7.5; treeLight.distance = n ? 17 : 13
+  scene.traverse(o => { if (!o.isMesh) return; if (o.name === 'mountains') o.material.color.setScalar(n ? .07 : 1); else if (o.material.lightMap) { o.userData.warm ??= o.material.lightMapIntensity; o.material.lightMapIntensity = o.userData.warm * (n ? 1.35 : 1) } })
+}
+paintSky()
 if (tier.bloom) {
   const [{EffectComposer}, {RenderPass}, {UnrealBloomPass}, {OutputPass}] = await Promise.all(['EffectComposer', 'RenderPass', 'UnrealBloomPass', 'OutputPass'].map(n => import(`three/addons/postprocessing/${n}.js`)))
   composer = new EffectComposer(gl, new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: 4})); composer.addPass(new RenderPass(scene, cam)); composer.addPass(bloom = new UnrealBloomPass(new T.Vector2(256, 256), .2, .5, 1)); composer.addPass(new OutputPass())
@@ -106,8 +115,9 @@ useFound(save.found)
 let captionTimer = 0
 const say = (text, s = 4.6) => { $('#caption').textContent = text; $('#caption').classList.add('on'); captionTimer = s }
 const sound = new Sound(); sound.on = save.sound
-const soundButton = $('#sound'), qualityButton = $('#quality'), label = () => { soundButton.textContent = save.sound ? 'Sound on' : 'Sound off'; qualityButton.textContent = `Graphics: ${save.quality}` }; label()
+const soundButton = $('#sound'), qualityButton = $('#quality'), skyButton = $('#sky'), label = () => { soundButton.textContent = save.sound ? 'Sound on' : 'Sound off'; qualityButton.textContent = `Graphics: ${save.quality}`; skyButton.textContent = `Sky: ${save.sky}` }; label()
 soundButton.onclick = () => { save.sound = !save.sound; sound.toggle(save.sound); music.mute(!save.sound); label(); store(); soundButton.blur() }
+skyButton.onclick = () => { save.sky = save.sky === 'dusk' ? 'night' : 'dusk'; paintSky(); label(); store(); skyButton.blur() }
 qualityButton.onclick = () => { const o = ['auto', 'low', 'medium', 'high']; save.quality = o[(o.indexOf(save.quality) + 1) % 4]; Object.assign(save, {x: player.pos.x, z: player.pos.z, yaw: player.yaw}); store(); label(); clearTimeout(qualityButton.t); qualityButton.t = setTimeout(() => { sessionStorage.snowfallResume = net ? 'together' : 'alone'; location.reload() }, 1100) }
 
 // ---- A song for both
@@ -295,9 +305,9 @@ function moveCamera(dt, input) {
 function updateLights(dt) {
   const near = world.lights.map(s => ({s, d: s.p.distanceTo(playing ? player.pos : target) / (s.fire ? 1.5 : 1)})).sort((a, b) => a.d - b.d).slice(0, lamps.length).map(q => q.s)
   for (const q of lamps) { if (q.source && !near.includes(q.source)) { q.k = damp(q.k, 0, 7, dt); if (q.k < .03) q.source = null } else if (!q.source) { const s = near.find(n => !lamps.some(o => o.source === n)); if (s) { q.source = s; q.l.position.copy(s.p); q.k = 0 } } else q.k = damp(q.k, 1, 5, dt)
-    if (q.source) { const f = q.source.flicker; q.l.intensity = q.k * q.source.power * 6 * (1 + Math.sin(time * 9 + f) * .07 + Math.sin(time * 15.3 + f * 2) * .06) } else q.l.intensity = 0 }
+    if (q.source) { const f = q.source.flicker; q.l.intensity = q.k * q.source.power * 6 * glow * (1 + Math.sin(time * 9 + f) * .07 + Math.sin(time * 15.3 + f * 2) * .06) } else q.l.intensity = 0 }
   const c = playing ? player.pos : V(); moon.target.position.set(Math.round(c.x * 4) / 4, 0, Math.round(c.z * 4) / 4); moon.position.copy(moon.target.position).addScaledVector(moonDir, 1.6)
-  fill.position.copy(cam.position); fill.target.position.copy(target); treeLight.intensity = 26 + Math.sin(time * 1.7) * 2; twinkle.emissiveIntensity = (found.length === presents.length ? 7 : 4.6) + Math.sin(time * 2.3) * 1.4 + Math.sin(time * 5.1) * .8
+  fill.position.copy(cam.position); fill.target.position.copy(target); treeLight.intensity = (26 + Math.sin(time * 1.7) * 2) * (glow > 1 ? 2 : 1); twinkle.emissiveIntensity = (found.length === presents.length ? 7 : 4.6) + Math.sin(time * 2.3) * 1.4 + Math.sin(time * 5.1) * .8
 }
 function step(dt) {
   frameDt = dt; time += dt; const input = controls.read()

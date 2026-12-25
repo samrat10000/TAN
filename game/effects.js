@@ -3,7 +3,8 @@ import {V, random} from './build.js'
 
 const attr = (list, n) => new T.Float32BufferAttribute(list, n)
 const tail = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n'
-const shared = {uTime: {value: 0}, uScale: {value: 800}}
+const shared = {uTime: {value: 0}, uScale: {value: 800}, uNight: {value: 1}}
+export const setNight = n => { shared.uNight.value = n }
 const points = (attributes, vertexShader, fragmentShader, extra = {}) => {
   const g = new T.BufferGeometry(); for (const k in attributes) g.setAttribute(k, attributes[k])
   const {uniforms, ...rest} = extra, p = new T.Points(g, new T.ShaderMaterial({uniforms: {...shared, ...uniforms}, vertexShader, fragmentShader, transparent: true, depthWrite: false, ...rest})); p.frustumCulled = false; return p
@@ -12,8 +13,18 @@ const cssColor = c => { const k = new T.Color(c); return [k.r, k.g, k.b] }
 
 export function sky() {
   const m = new T.ShaderMaterial({side: T.BackSide, depthWrite: false, fog: false, uniforms: shared, vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `
-    varying vec3 d; uniform float uTime;
+    varying vec3 d; uniform float uTime, uNight;
     float h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+    float soft(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
+    vec3 stars(vec3 n, float size, float rare){ vec3 q = floor(n * size), f = fract(n * size) - .5; float s = h(q); return smoothstep(rare, 1., s) * smoothstep(.34, .0, length(f)) * (.72 + .28 * sin(uTime * (1. + fract(s * 77.) * 2.) + s * 900.)) * mix(vec3(1.5, 1.7, 2.2), vec3(2.1, 1.7, 1.3), fract(s * 331.)); }
+    vec3 night(vec3 n, float y){
+      vec3 c = mix(vec3(.013, .020, .046), vec3(.003, .005, .016), smoothstep(0., .5, y)) + vec3(.030, .016, .008) * exp(-y * 11.);
+      float band = dot(n, normalize(vec3(.55, .38, .74))), haze = exp(-band * band * 16.) * (.35 + .9 * soft(n * 5.) * soft(n * 13. + 4.)); float up = smoothstep(.03, .3, y);
+      c += haze * vec3(.022, .026, .050) * up + (stars(n, 190., .9955) + stars(n, 120., .9982) * 1.7 + stars(n, 260., .985) * haze * .6) * up;
+      // Now and then, a wish
+      float k = floor(uTime / 17.), t = fract(uTime / 17.) * 17.; vec3 a = normalize(vec3(h(vec3(k)) * 1.6 - .8, .42 + .2 * h(vec3(k + 3.)), -1.)), v = normalize(vec3(h(vec3(k + 7.)) > .5 ? 1. : -1., -.38, .1)); vec3 r = n - a; float along = dot(r, v) - t * .75, off = length(r - v * dot(r, v));
+      return c + step(t, .9) * smoothstep(-.26, 0., along) * step(along, 0.) * smoothstep(.0028, .0, off) * smoothstep(.9, .5, t) * vec3(1.8, 1.9, 2.2);
+    }
     void main(){
       vec3 n = normalize(d); float y = max(n.y, 0.); float sun = pow(max(dot(normalize(vec3(n.x, 0., n.z)), normalize(vec3(-.62, 0., -.78))), 0.), 3.);
       vec3 c = mix(vec3(.12,.21,.43), vec3(.022,.045,.135), smoothstep(.0, .62, y));
@@ -21,6 +32,7 @@ export function sky() {
       vec3 q = floor(n * 190.); float s = h(q); vec3 f = fract(n * 190.) - .5;
       c += smoothstep(.9975, 1., s) * smoothstep(.3, .0, length(f)) * smoothstep(.12, .4, y) * (.7 + .3 * sin(uTime * 2. + s * 900.)) * vec3(1.6, 1.7, 2.);
       float m = dot(n, normalize(vec3(.46, .40, -.79))); c += smoothstep(.99925, .9995, m) * vec3(1.7, 1.62, 1.4) + pow(max(m, 0.), 260.) * vec3(.34,.38,.5) + pow(max(m, 0.), 26.) * vec3(.05,.07,.12);
+      if (uNight > .5) c = night(n, y);
       gl_FragColor = vec4(c, 1.); ${tail} }`})
   const s = new T.Mesh(new T.SphereGeometry(230, 32, 20), m); s.renderOrder = -1; s.frustumCulled = false; return s
 }
@@ -32,7 +44,7 @@ export function snowfall(count) {
     void main(){ vec3 B = vec3(26., 15., 26.); vec3 w = position * B; w.y -= uTime * (.75 + a.y * .7); w.x += uTime * .32 + sin(uTime * .8 + a.x * 40.) * .4; w.z += cos(uTime * .6 + a.x * 60.) * .4;
       w = mod(w - uCam + B * .5, B) - B * .5; vec4 mv = viewMatrix * vec4(w + uCam, 1.); float z = -mv.z; v = smoothstep(.4, 1.6, z) * smoothstep(13., 8., z) * (.45 + .5 * a.y);
       gl_Position = projectionMatrix * mv; gl_PointSize = clamp(uScale * (.016 + .022 * a.y * a.x) / max(z, .1), 1.4, 22.); }`,
-    `varying float v; void main(){ float d = length(gl_PointCoord - .5); float k = smoothstep(.5, .12, d) * v; if (k < .01) discard; gl_FragColor = vec4(vec3(.93,.96,1.), k); ${tail} }`, {uniforms: {uCam: {value: V()}}})
+    `varying float v; uniform float uNight; void main(){ float d = length(gl_PointCoord - .5); float k = smoothstep(.5, .12, d) * v; if (k < .01) discard; gl_FragColor = vec4(vec3(.93,.96,1.) * mix(1., .34, uNight), k); ${tail} }`, {uniforms: {uCam: {value: V()}}})
 }
 
 // Soft halos around every light source, in one draw call
@@ -50,7 +62,7 @@ export function smoke(chimneys, each) {
   return points({position: attr(p, 3), a: attr(a, 2)}, `
     attribute vec2 a; uniform float uTime, uScale; varying float v; varying float s;
     void main(){ float t = fract(a.x + uTime * .055); s = a.y; vec3 w = position + vec3(t * t * 2.6 + sin(uTime * .5 + a.y * 9.) * .25 * t, t * 4.6, sin(a.y * 20. + t * 4.) * .35 * t); vec4 mv = viewMatrix * vec4(w, 1.); v = smoothstep(0., .1, t) * (1. - t) * .34; gl_Position = projectionMatrix * mv; gl_PointSize = min(uScale * (.45 + t * 1.9) / -mv.z, 400.); }`,
-    `varying float v; varying float s; void main(){ vec2 q = gl_PointCoord - .5; float d = length(q) + .06 * sin(q.x * 14. + s * 30.) * sin(q.y * 12. + s * 17.); gl_FragColor = vec4(mix(vec3(.36,.42,.6), vec3(.62,.58,.66), s), smoothstep(.5, .05, d) * v); ${tail} }`)
+    `varying float v; varying float s; uniform float uNight; void main(){ vec2 q = gl_PointCoord - .5; float d = length(q) + .06 * sin(q.x * 14. + s * 30.) * sin(q.y * 12. + s * 17.); gl_FragColor = vec4(mix(vec3(.36,.42,.6), vec3(.62,.58,.66), s) * mix(1., .13, uNight), smoothstep(.5, .05, d) * v); ${tail} }`)
 }
 
 export function flames(at) {

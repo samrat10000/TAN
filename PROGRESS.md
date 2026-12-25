@@ -19,6 +19,7 @@
 - Private room by invite link: he hosts as the man, she joins as the woman. One seat each.
 - Live movement, waves, laughs, hearts, sitting side by side, and a hug both screens play together.
 - Shared present hunt. Only one player can open each present, and the room remembers what was found.
+- Full night by default, lit only by lanterns, windows, string lights, tree and fire, with stars and an occasional shooting star. Settings can switch back to dusk.
 - Clean screen: only a chat and a settings icon. Action buttons appear nearby, the joystick while touched.
 - Settings sidebar: invite, YouTube song, presents found, sound, graphics.
 - Chat with one-tap emoji and text, shown at the top of the partner's screen. Heart, laugh and wave also animate the character.
