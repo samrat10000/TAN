@@ -19,6 +19,10 @@
 - Private room by invite link: he hosts as the man, she joins as the woman. One seat each.
 - Live movement, waves, laughs, hearts, sitting side by side, and a hug both screens play together.
 - Shared present hunt. Only one player can open each present, and the room remembers what was found.
+- Clean screen: only a chat and a settings icon. Action buttons appear nearby, the joystick while touched.
+- Settings sidebar: invite, YouTube song, presents found, sound, graphics.
+- Chat with one-tap emoji and text, shown at the top of the partner's screen. Heart, laugh and wave also animate the character.
+- One YouTube song for both, with shared play, pause and stop. Late arrivals join mid-song.
 - Reconnects by itself. A silent or sleeping phone counts as away after ten seconds.
 - Runs on a Cloudflare Worker and Durable Object, inside the free plan. Solo play still works.
 
@@ -33,6 +37,9 @@
 
 ## Known issues
 
+- The YouTube player sits in the sidebar and keeps playing when that closes. YouTube's terms ask for a visible player.
+- Some phones block sound until the player is tapped once. The sidebar opens by itself when that is detected.
+- Songs need videos that allow embedding. Ads can put the players out of step until the next sync.
 - Two-player play is untested over the real internet or mobile data.
 - The companion's spoken lines appear only in solo play.
 - A finished hunt cannot be restarted. A new room starts a new one.

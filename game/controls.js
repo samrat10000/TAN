@@ -7,6 +7,7 @@ export class Controls {
     const end = () => { pad = null; this.sx = this.sy = 0; knob.style.transform = ''; stick.classList.remove('on'); stick.style.left = stick.style.top = '' }
     this.sx = this.sy = 0
     canvas.addEventListener('pointerdown', e => {
+      if (/IFRAME|INPUT/.test(document.activeElement?.tagName)) document.activeElement.blur()
       canvas.setPointerCapture(e.pointerId)
       if (e.pointerType === 'touch' && !pad && e.clientX < innerWidth * .45 && e.clientY > innerHeight * .4) { pad = {id: e.pointerId, x: e.clientX, y: e.clientY}; stick.classList.add('on'); stick.style.left = e.clientX - 62 + 'px'; stick.style.top = e.clientY - 62 + 'px' }
       else looks.set(e.pointerId, [e.clientX, e.clientY])
@@ -22,7 +23,7 @@ export class Controls {
     const up = e => { if (pad?.id === e.pointerId) end(); looks.delete(e.pointerId); gap = 0 }
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up)
     canvas.addEventListener('wheel', e => { e.preventDefault(); this.zoom += e.deltaY * .003 }, {passive: false})
-    addEventListener('keydown', e => { if (e.target.closest?.('button,select') && /Space|Enter/.test(e.code)) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) this.press.add(e.code); this.keys.add(e.code) })
+    addEventListener('keydown', e => { if (e.target.closest?.('input')) return; if (e.target.closest?.('button,select') && /Space|Enter/.test(e.code)) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); if (!e.repeat) this.press.add(e.code); this.keys.add(e.code) })
     addEventListener('keyup', e => this.keys.delete(e.code)); addEventListener('blur', () => { this.keys.clear(); end() })
   }
   read() {

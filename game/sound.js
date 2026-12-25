@@ -1,6 +1,6 @@
 // All sound is synthesised: wind, fire, footsteps, and a slow music box that improvises its own tune.
 export class Sound {
-  constructor() { this.on = true }
+  constructor() { this.on = this.tune = true }
   start() {
     if (this.ctx) return this.ctx.resume()
     const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)(), noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = noise.getChannelData(0); let b = 0
@@ -18,6 +18,7 @@ export class Sound {
   update(time, fireDistance) {
     if (!this.ctx || this.ctx.state !== 'running') return
     const t = this.ctx.currentTime; this.wind.f.frequency.setTargetAtTime(330 + Math.sin(time * .23) * 130, t, .5); this.fire.g.gain.setTargetAtTime(Math.max(0, 1 - fireDistance / 7) ** 2 * (.13 + (Math.random() < .12 ? .35 : 0)), t, .03)
+    if (!this.tune) this.next = Math.max(this.next, t + 1) // A chosen song replaces the music box
     while (this.next < t + .3) { const scale = [62, 64, 66, 69, 71, 74, 76, 78, 81, 83], strong = this.beat % 8 === 0; if (strong) this.bell([50, 55, 47, 57][(this.beat / 8 | 0) % 4], this.next, .045); if (strong || Math.random() < .52) { this.degree = Math.max(0, Math.min(9, this.degree + [-2, -1, -1, 1, 1, 2][Math.random() * 6 | 0])); this.bell(scale[this.degree], this.next, .032) } this.beat++; this.next += .46 }
   }
 }

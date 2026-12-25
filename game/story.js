@@ -16,10 +16,20 @@ export default {
     {title: 'For what comes next', text: 'One real evening, planned entirely by me. You choose the food. I will bring the blanket.'},
     {title: 'For the hard days', text: 'You never have to be cheerful for me. Come as you are. I will make the tea.'},
     {title: 'For the quiet', text: 'My favourite silence is the one with you in it.'},
-    {title: 'For your bad jokes', text: 'I laugh every time. Please never tell anyone.'},
+    {title: 'For your cute jokes', text: 'I laugh every time.'},
     {title: 'For the way home', text: 'Wherever we end up, I will leave a light on for you.'},
     {title: 'For no reason at all', text: 'You do not need an occasion. You are the occasion.'}
   ],
+  settings: {title: 'Settings', presents: 'Presents found'},
+  chat: {
+    icons: ['❤️', '😂', '👋', '🤗', '😘', '🥰', '🥺', '😮', '🔥', '🎁', '☕', '❄️'],
+    placeholder: 'Write something', send: 'Send', me: 'You', her: 'Her', him: 'Him', nobody: 'Nobody is here to read it yet.'
+  },
+  music: {
+    label: 'Paste a YouTube link', play: 'Play', stop: 'Stop the music', bad: 'That does not look like a YouTube link.',
+    tap: 'Tap the little screen in settings to hear the music.', locked: 'That video only plays on YouTube itself. Try another one.',
+    missing: 'That video could not be found.', offline: 'The music could not load. Try again.', heChose: 'He put on a song.', sheChose: 'She put on a song.'
+  },
   together: {
     begin: 'Play together', join: 'Step in together', alone: 'Walk alone instead',
     invite: 'Invite her: share the link', copied: 'Invite link copied. Send it to her.', copy: 'Copy this link and send it to her:',
