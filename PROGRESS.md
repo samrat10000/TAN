@@ -3,7 +3,7 @@
 ## Phase 1: playable vertical slice, complete
 
 - Supplied woman, man, tree and lantern load unmodified. Slim web copies in `game/assets` keep identical geometry and clips.
-- Third-person movement with idle, walk and run blending. Playback speed is matched to each clip's measured stride.
+- Third-person movement with idle, walk and run blending. The walk and run cycles are generated in `game/gait.js` from each character's leg length, so planted feet stay planted. The supplied models and clips are unchanged.
 - Following camera with swipe, pinch, wall collision and framed shots for scenes.
 - Village square: five houses, lamp posts, string lights, fire pit, bench, snowman, chapel, boundary wall, forest and mountains.
 - Dusk sky, moonlight shadows, snowfall, chimney smoke, flickering lanterns, footprints, fog. Bloom on high quality.

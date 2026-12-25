@@ -296,18 +296,18 @@ function findActions() {
 let time = 0, frameDt = 1 / 60, lastFoot = 0, waved = false, hint = 3, saveTimer = 0
 const settle = (a, dt) => { a.pos.y = damp(a.pos.y, groundHeight(a.pos.x, a.pos.z), 14, dt) }
 function movePlayer(dt, input) {
-  const l = Math.hypot(controls.x, controls.y), goal = busy || sitting || !playing ? 0 : l * (controls.run ? 3.9 : 1.75); player.speed = damp(player.speed, goal, goal > player.speed ? 7 : 11, dt); if (player.speed < .02) player.speed = 0
+  const l = Math.hypot(controls.x, controls.y), goal = busy || sitting || !playing ? 0 : l * (controls.run ? 3.2 : 1.3); player.speed = damp(player.speed, goal, goal > player.speed ? 5.5 : 9, dt); if (player.speed < .02) player.speed = 0
   if (goal > .05) { player.turn(Math.atan2(controls.x, controls.y) + yaw, 11, dt); idle = 0; if (performance.now() - controls.lastLook > 1400) yaw += Math.sin(player.yaw - yaw + Math.PI) * dt * .55 * l } else idle += dt
   if (player.speed && !busy) { const x = player.pos.x, z = player.pos.z; player.pos.x += Math.sin(player.yaw) * player.speed * dt; player.pos.z += Math.cos(player.yaw) * player.speed * dt; if (collide(player.pos, .3, world.colliders)) player.speed = Math.min(player.speed, Math.hypot(player.pos.x - x, player.pos.z - z) / dt + .3); if (pal.root.visible) { const dx = player.pos.x - pal.pos.x, dz = player.pos.z - pal.pos.z, d = Math.hypot(dx, dz) || .01; if (d < .72) { player.pos.x = pal.pos.x + dx / d * .72; player.pos.z = pal.pos.z + dz / d * .72 } } }
   if (idle > 11 && !busy && !sitting && playing) { idle = 0; perform('ColdIdle') } if (goal > .05 && player.shot && player.shot.t < player.shot.end - .23) letGo()
-  const step = Math.floor(player.phase * 2); if (player.speed > .5 && step !== lastFoot) { const y = snowHeight(player.pos.x, player.pos.z), deep = y > .06, s = step ? .13 : -.13; sound.step(deep, player.speed > 2.6); if (deep) { const X = player.pos.x + Math.cos(player.yaw) * s, Z = player.pos.z - Math.sin(player.yaw) * s; prints.add(X, snowHeight(X, Z) + .012, Z, player.yaw) } } lastFoot = step
+  const step = Math.floor(player.phase * 2); if (player.speed > .5 && step !== lastFoot) { const y = snowHeight(player.pos.x, player.pos.z), deep = y > .06, s = step ? .13 : -.13; sound.step(deep, player.speed > 2); if (deep) { const X = player.pos.x + Math.cos(player.yaw) * s, Z = player.pos.z - Math.sin(player.yaw) * s; prints.add(X, snowHeight(X, Z) + .012, Z, player.yaw) } } lastFoot = step
 }
 function movePal(dt) {
   if (net) return movePartner(dt)
   const dx = player.pos.x - pal.pos.x, dz = player.pos.z - pal.pos.z, d = Math.hypot(dx, dz); let goal = 0, face = Math.atan2(dx, dz)
   if (!busy) {
     let gx = dx, gz = dz, gd = d, stop = 1.75; if (!save.follow) { gx = MAN.x - pal.pos.x; gz = MAN.z - pal.pos.z; gd = Math.hypot(gx, gz); stop = .25 }
-    if (gd > stop + (pal.speed ? 0 : .7)) { goal = clamp((gd - stop) * 1.5, .9, 4.2); face = Math.atan2(gx, gz); const o = pal.pos.x * Math.sin(face) + pal.pos.z * Math.cos(face), side = pal.pos.x * Math.cos(face) - pal.pos.z * Math.sin(face); if (o < 0 && -o < gd && Math.abs(side) < 2.4 && Math.hypot(pal.pos.x, pal.pos.z) < 5) face += (side >= 0 ? 1 : -1) * .85 }
+    if (gd > stop + (pal.speed ? 0 : .7)) { goal = clamp((gd - stop) * 1.5, .8, 3.4); face = Math.atan2(gx, gz); const o = pal.pos.x * Math.sin(face) + pal.pos.z * Math.cos(face), side = pal.pos.x * Math.cos(face) - pal.pos.z * Math.sin(face); if (o < 0 && -o < gd && Math.abs(side) < 2.4 && Math.hypot(pal.pos.x, pal.pos.z) < 5) face += (side >= 0 ? 1 : -1) * .85 }
     if (d < 7 || goal) pal.turn(face, goal ? 8 : 4, dt)
     if (playing && !waved && d < 7.5 && !save.follow) { waved = true; pal.play('Wave'); pal.smile = .8; if (!save.met) say(story.greet, 5) }
   }
