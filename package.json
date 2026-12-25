@@ -1,0 +1,12 @@
+{
+  "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "gltf-validator": "^2.0.0-dev.3.10",
+    "three": "^0.188.0"
+  },
+  "name": "snowfall-assets",
+  "scripts": {
+    "test": "node tools/verify.mjs"
+  },
+  "private": true
+}
