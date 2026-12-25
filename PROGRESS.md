@@ -14,16 +14,16 @@
 - Three graphics levels, automatic resolution scaling, character and tree LOD switching.
 - Progress saved in the browser.
 
-## Phase 2: two players, built, not yet deployed
+## Phase 2: two players, live on Cloudflare
 
 - Private room by invite link: he hosts as the man, she joins as the woman. One seat each.
 - Live movement, waves, laughs, hearts, sitting side by side, and a hug both screens play together.
 - Shared present hunt. Only one player can open each present, and the room remembers what was found.
 - Full night by default, lit only by lanterns, windows, string lights, tree and fire, with stars and an occasional shooting star. Settings can switch back to dusk.
 - Clean screen: only a chat and a settings icon. Action buttons appear nearby, the joystick while touched.
-- Settings sidebar: invite, YouTube song, presents found, sound, graphics.
-- Chat with one-tap emoji and text, shown at the top of the partner's screen. Heart, laugh and wave also animate the character.
-- One YouTube song for both, with shared play, pause and stop. Late arrivals join mid-song.
+- Settings and chat are full pages in a snowy cherry blossom style, closed by the phone's back gesture. Lettering is Yuji Boku and Klee One (`game/ui/OFL.txt`). `tools/branch.mjs` draws the branches.
+- Chat with stickers of the two characters, one-tap emoji and text, shown at the top of the partner's screen. Heart, laugh and wave also animate the character.
+- One YouTube song for both. Village sounds fall silent on both sides while it plays and have their own switch. It has shared play, pause and stop. Late arrivals join mid-song.
 - Reconnects by itself. A silent or sleeping phone counts as away after ten seconds.
 - Runs on a Cloudflare Worker and Durable Object, inside the free plan. Solo play still works.
 
@@ -38,8 +38,8 @@
 
 ## Known issues
 
-- The YouTube player sits in the sidebar and keeps playing when that closes. YouTube's terms ask for a visible player.
-- Some phones block sound until the player is tapped once. The sidebar opens by itself when that is detected.
+- The YouTube player sits on the settings page and keeps playing when that closes. YouTube's terms ask for a visible player.
+- Some phones block sound until the player is tapped once. Settings opens by itself when that is detected.
 - Songs need videos that allow embedding. Ads can put the players out of step until the next sync.
 - Two-player play is untested over the real internet or mobile data.
 - The companion's spoken lines appear only in solo play.
@@ -53,7 +53,7 @@
 
 ## Next
 
-1. Deploy, then test on the actual phone and tablet, then tune the medium level.
+1. Test on the actual phone and tablet, then tune the medium level.
 2. Replace `game/story.js` text with personal words.
 3. Swap in Codex's presents and buildings.
 4. Villagers with activities, then treats to collect together.

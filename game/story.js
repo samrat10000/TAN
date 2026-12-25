@@ -20,21 +20,26 @@ export default {
     {title: 'For the way home', text: 'Wherever we end up, I will leave a light on for you.'},
     {title: 'For no reason at all', text: 'You do not need an occasion. You are the occasion.'}
   ],
-  settings: {title: 'Settings', presents: 'Presents found'},
+  settings: {
+    title: 'Settings', back: 'Back', on: 'On', off: 'Off', sounds: 'Village sounds', sky: 'Sky', skies: {night: 'Night', dusk: 'Dusk'},
+    graphics: 'Graphics', levels: {auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High'}, presents: 'Presents we found'
+  },
   chat: {
-    icons: ['❤️', '😂', '👋', '🤗', '😘', '🥰', '🥺', '😮', '🔥', '🎁', '☕', '❄️'],
-    placeholder: 'Write something', send: 'Send', me: 'You', her: 'Her', him: 'Him', nobody: 'Nobody is here to read it yet.'
+    toHer: 'To her', toHim: 'To him', alone: 'Stickers', send: 'Send', placeholder: 'Write something',
+    empty: 'Nothing here yet. Send the first one.', nobody: 'Nobody is here to read it yet.',
+    icons: ['❤️', '😂', '🥰', '😘', '🥺', '😮', '👋', '🤗', '🔥', '🎁', '☕', '❄️'],
+    stickers: {love: 'Love', laugh: 'Laughing', hug: 'Hug', wave: 'Hello', sad: 'Sad', wow: 'Surprised', cold: 'Cold', sleep: 'Sleepy'}
   },
   music: {
-    label: 'Paste a YouTube link', play: 'Play', stop: 'Stop the music', bad: 'That does not look like a YouTube link.',
-    tap: 'Tap the little screen in settings to hear the music.', locked: 'That video only plays on YouTube itself. Try another one.',
-    missing: 'That video could not be found.', offline: 'The music could not load. Try again.', heChose: 'He put on a song.', sheChose: 'She put on a song.'
+    title: 'Our song', hint: 'Paste a YouTube link. It plays for both of us, and the village goes quiet.', play: 'Play', volume: 'Volume', stop: 'Stop the song', bad: 'That does not look like a YouTube link.',
+    tap: 'Tap the video once to hear the song.', locked: 'That video only plays on YouTube itself. Try another one.',
+    missing: 'That video could not be found.', offline: 'The song could not load. Try again.', heChose: 'He put on a song.', sheChose: 'She put on a song.'
   },
   together: {
     begin: 'Play together', join: 'Step in together', alone: 'Walk alone instead',
-    invite: 'Invite her: share the link', copied: 'Invite link copied. Send it to her.', copy: 'Copy this link and send it to her:',
+    invite: 'Invite her', copied: 'Invite link copied. Send it to her.', copy: 'Copy this link and send it to her:',
     waiting: 'Waiting for him to arrive', lost: 'Finding the village again', moved: 'Playing on another device',
-    here: 'There you are.', sheCame: 'She is here.', heCame: 'He is here.', left: 'The snow will keep your place.',
+    both: {man: 'She is here with you.', woman: 'He is here with you.'}, here: 'There you are.', sheCame: 'She is here.', heCame: 'He is here.', left: 'The snow will keep your place.',
     busy: 'In a moment.', taken: 'Someone got there first.', sheFound: 'She found', heFound: 'He found',
     hug: ['Warmer than any fire.', 'Stay a little longer.', 'Right here is good.']
   },

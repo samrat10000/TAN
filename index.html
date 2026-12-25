@@ -1,23 +1,30 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b1733"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0f22"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="robots" content="noindex"><title>Snowfall</title><link rel="icon" href="data:,"><link rel="stylesheet" href="game/style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 </head><body>
 <canvas id="view"></canvas><div id="shade"></div>
 <div id="hud" hidden>
-<button id="chatopen" class="round" aria-label="Chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4z"/></svg></button>
-<button id="menuopen" class="round" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="8.500" cy="17" r="2.3"/></svg></button>
+<button id="chatopen" class="charm" aria-label="Chat"><svg viewBox="0 0 48 48"><path fill="#fff5f4" d="M6 13.500C16 12 32 12 42.500 13L42 36.500C30 38 17 37.500 6.500 36.500Z"/><path fill="#f7ccd3" d="M6 13.500C16 12 32 12 42.500 13L24.500 28Z"/><path fill="none" stroke="#c98a96" stroke-width="1.200" d="M6.500 36.500L19.500 24M42 36.500L29.500 24"/><path fill="#c0202f" d="M24.500 31.500C17.500 27 18.500 21.500 22 21.500 23.500 21.500 24.300 22.500 24.500 23.500 24.800 22.500 25.700 21.500 27.200 21.500 30.700 21.500 31.300 27 24.500 31.500Z"/></svg></button>
+<button id="menuopen" class="charm" aria-label="Settings"><svg viewBox="0 0 48 48"><path fill="none" stroke="#5b2a38" stroke-width="1.800" d="M24 3V9"/><path fill="#4a2434" d="M17 8.500H31V12H17zM18 37H30V40.500H18z"/><path fill="#c0202f" d="M17 12H31C40 17 40 32 31 37H17C8 32 8 17 17 12Z"/><path fill="none" stroke="#8e1522" stroke-width="1.300" d="M12 18.500C19 20 29 20 36 18.500M10.500 25C19 26.500 29 26.500 37.500 25M12.500 31C19 32.500 29 32.500 35.500 31"/><path fill="#ffd98a" opacity=".55" d="M20 14H28C31 20 31 29 28 35H20C17 29 17 20 20 14Z"/><path stroke="#d79a35" stroke-width="1.800" d="M24 40.500V46"/></svg></button>
 <div id="toasts" aria-live="polite"></div>
-<div id="stick"><i></i></div><div id="actions"></div>
-<section id="chat" hidden><div id="log"></div><div id="emoji"></div><form id="write"><input id="words" type="text" maxlength="120" autocomplete="off" enterkeyhint="send"><button type="submit"></button></form></section>
-<aside id="menu" inert><header><h2></h2><button id="menuclose" class="round" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
-<button id="invite" hidden></button>
-<form id="music"><label for="link"></label><input id="link" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://youtu.be/…"><div><button type="submit"></button><button type="button" id="stopsong" hidden></button></div><div id="player" hidden></div></form>
-<h3></h3><div id="tally"></div>
-<div id="corner"><button id="sound"></button><button id="sky"></button><button id="quality"></button></div></aside>
-</div>
+<div id="stick"><i></i></div><div id="actions"></div></div>
 <p id="caption" aria-live="polite"></p>
-<section id="note" hidden><article><small></small><h2></h2><p></p><button>Keep it close</button></article></section>
-<main id="intro"><h1></h1><p></p><button disabled><span>Lighting the lanterns</span><i></i></button><button id="alone" hidden></button><small></small></main>
+
+<section id="menu" class="page" inert aria-label="Settings"><div class="petals"></div><div class="scroll"><div class="branch"></div>
+<button id="menuclose" class="back"><svg viewBox="0 0 32 20"><path d="M30 10.500C21 8.500 12 9.500 3 10.500M10.500 3C8 6 5.500 8.500 2.500 10.500 5.500 12 8.500 14 11 17.500"/></svg><span></span></button><h2></h2>
+<button id="invite" class="seal" hidden></button><p id="together" hidden></p>
+<form id="music"><h3></h3><p class="hint"></p><div class="line"><input id="link" type="text" inputmode="url" autocomplete="off" spellcheck="false"><button type="submit" class="seal"></button></div>
+<div id="player" hidden></div><div id="songtools" hidden><label for="volume"></label><input id="volume" type="range" min="0" max="100" step="5"><button type="button" id="stopsong" class="plain"></button></div></form>
+<div class="choice"><h3></h3><div id="sound"></div></div><div class="choice"><h3></h3><div id="sky"></div></div><div class="choice"><h3></h3><div id="quality"></div></div>
+<div class="choice wide"><h3></h3><div id="tally"></div></div></div></section>
+
+<section id="chat" class="page" inert aria-label="Chat"><div class="branch"></div>
+<header><button id="chatclose" class="back"><svg viewBox="0 0 32 20"><path d="M30 10.500C21 8.500 12 9.500 3 10.500M10.500 3C8 6 5.500 8.500 2.500 10.500 5.500 12 8.500 14 11 17.500"/></svg><span></span></button><h2></h2></header>
+<div id="log"></div><div id="stickers"></div><div id="emoji"></div>
+<form id="write"><input id="words" type="text" maxlength="120" autocomplete="off" enterkeyhint="send"><button type="submit" class="seal"></button></form></section>
+
+<section id="note" hidden><article><div class="branch"></div><small></small><h2></h2><p></p><button class="seal">Keep it close</button></article></section>
+<main id="intro"><h1></h1><p></p><button class="seal" disabled><span>Lighting the lanterns</span><i></i></button><button id="alone" class="plain" hidden></button><small></small></main>
 <script type="module" src="game/main.js"></script></body></html>

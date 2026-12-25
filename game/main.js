@@ -17,7 +17,7 @@ const wait = s => new Promise(r => timers.push({t: s, r})), timers = []
 
 // ---- Saved progress
 const KEY = 'snowfall.v1'
-const save = {found: [], met: false, follow: false, hugs: 0, sound: true, quality: 'auto', sky: 'night', x: 0, z: 14.4, yaw: Math.PI, room: '', together: []}
+const save = {found: [], met: false, follow: false, hugs: 0, sound: true, volume: 70, quality: 'auto', sky: 'night', x: 0, z: 14.4, yaw: Math.PI, room: '', together: []}
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch { /* private mode: play without saving */ }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* see above */ } }
 
@@ -105,7 +105,7 @@ const MAN = V(1.9, 0, 4.9); pal.pos.copy(MAN); pal.yaw = 0
 const spots = [world.toWorld(world.houses[0], .9, -world.houses[0].d - .75), [7.75, 8.5], world.toWorld(world.houses[1], 3.45, -2.6), world.toWorld(world.houses[2], -1.2, -6.2), world.toWorld(world.houses[4], 3.6, -2.4), world.toWorld(world.houses[3], 1.5, -6.4), [-3.3, 16.6], [-12.3, 10.6]]
 const presents = spots.map(([x, z], i) => { const p = makePresent(m, i); p.at = V(x, groundHeight(x, z), z); p.root.position.copy(p.at); p.root.rotation.y = i * 1.1; scene.add(p.root); p.found = false; return p })
 let found = []
-const tally = $('#tally'); presents.forEach((p, i) => { const b = document.createElement('button'); b.setAttribute('aria-label', `Present ${i + 1}`); b.append(document.createElement('i')); b.onclick = () => { b.blur(); if (p.found && !busy && $('#note').hidden) { openMenu(false); note(i) } }; tally.append(b) })
+const tally = $('#tally'); presents.forEach((p, i) => { const b = document.createElement('button'); b.setAttribute('aria-label', `Present ${i + 1}`); b.innerHTML = '<svg viewBox="0 0 48 48"><path class="box" d="M7 20.500C18 19.500 31 19.500 41 20.500V27H38.500L38 43C28 44 19 44 10 43L9.500 27H7Z"/><path class="bow" d="M21.500 20V43.500H26.500V20ZM24 19.500C10 20 10 6 17 7 21 8 23 14 24 19.500ZM24 19.500C38 20 38 6 31 7 27 8 25 14 24 19.500Z"/></svg>'; b.onclick = () => { b.blur(); if (p.found && !busy && $('#note').hidden) { openPage(null); note(i) } }; tally.append(b) })
 const rest = p => { p.root.position.copy(p.at); p.lid.visible = true; p.setOpen(p.found ? 1 : 0) }
 function markFound(i) { const p = presents[i]; if (!p) return; p.found = true; if (!found.includes(i)) found.push(i); tally.children[i].classList.add('found') }
 function useFound(list) { found = list; presents.forEach((p, i) => { p.found = false; tally.children[i].classList.remove('found'); if (list.includes(i)) markFound(i); rest(p) }) }
@@ -115,23 +115,38 @@ useFound(save.found)
 let captionTimer = 0
 const say = (text, s = 4.6) => { $('#caption').textContent = text; $('#caption').classList.add('on'); captionTimer = s }
 const sound = new Sound(); sound.on = save.sound
-const soundButton = $('#sound'), qualityButton = $('#quality'), skyButton = $('#sky'), label = () => { soundButton.textContent = save.sound ? 'Sound on' : 'Sound off'; qualityButton.textContent = `Graphics: ${save.quality}`; skyButton.textContent = `Sky: ${save.sky}` }; label()
-soundButton.onclick = () => { save.sound = !save.sound; sound.toggle(save.sound); music.mute(!save.sound); label(); store(); soundButton.blur() }
-skyButton.onclick = () => { save.sky = save.sky === 'dusk' ? 'night' : 'dusk'; paintSky(); label(); store(); skyButton.blur() }
-qualityButton.onclick = () => { const o = ['auto', 'low', 'medium', 'high']; save.quality = o[(o.indexOf(save.quality) + 1) % 4]; Object.assign(save, {x: player.pos.x, z: player.pos.z, yaw: player.yaw}); store(); label(); clearTimeout(qualityButton.t); qualityButton.t = setTimeout(() => { sessionStorage.snowfallResume = net ? 'together' : 'alone'; location.reload() }, 1100) }
+// A row of choices, one of them chosen
+function choices(tag, title, options, value, pick) {
+  const box = $(tag); box.previousElementSibling.textContent = title
+  box.replaceChildren(...Object.entries(options).map(([k, text]) => { const b = document.createElement('button'); b.textContent = text; b.value = k; b.setAttribute('aria-pressed', k === value()); b.onclick = () => { b.blur(); if (k === value()) return; pick(k); store(); for (const o of box.children) o.setAttribute('aria-pressed', o.value === value()) }; return b }))
+}
+choices('#sound', story.settings.sounds, {on: story.settings.on, off: story.settings.off}, () => save.sound ? 'on' : 'off', k => { save.sound = k === 'on'; sound.toggle(save.sound) })
+choices('#sky', story.settings.sky, story.settings.skies, () => save.sky, k => { save.sky = k; paintSky() })
+choices('#quality', story.settings.graphics, story.settings.levels, () => save.quality, k => { save.quality = k; Object.assign(save, {x: player.pos.x, z: player.pos.z, yaw: player.yaw}); setTimeout(() => { sessionStorage.snowfallResume = net ? 'together' : 'alone'; location.reload() }, 500) })
 
 // ---- A song for both
-const music = new Music($('#player'), {share: m => net?.send({t: 'music', ...m}), problem: k => { say(story.music[k], 6); if (k === 'tap') openMenu(true) }, active: on => { sound.tune = !on }}); music.mute(!save.sound)
-const songForm = $('#music'), songLink = $('#link'); songForm.querySelector('label').textContent = story.music.label; songForm.querySelector('[type=submit]').textContent = story.music.play; $('#stopsong').textContent = story.music.stop
-const menu = $('#menu'), chat = $('#chat'), words = $('#words'), touch = matchMedia('(pointer:coarse)').matches
-const openMenu = on => { menu.classList.toggle('on', on); menu.inert = !on; if (on) { openChat(false); $('#stopsong').hidden = !music.v } else if (menu.contains(document.activeElement)) document.activeElement.blur() }
-const openChat = on => { chat.hidden = !on; if (on) { openMenu(false); $('#log').scrollTop = 1e6; if (!touch) words.focus() } else words.blur() }
-menu.querySelector('h2').textContent = story.settings.title; menu.querySelector('h3').textContent = story.settings.presents
-$('#menuopen').onclick = e => { e.currentTarget.blur(); openMenu(true) }; $('#menuclose').onclick = () => openMenu(false); $('#chatopen').onclick = e => { e.currentTarget.blur(); openChat(chat.hidden) }
-canvas.addEventListener('pointerdown', () => { openMenu(false); openChat(false) })
-addEventListener('keydown', e => { if (e.key === 'Escape') { openMenu(false); openChat(false) } else if (e.key === 'Enter' && playing && document.activeElement === document.body && $('#note').hidden) { e.preventDefault(); openChat(true) } })
-songForm.onsubmit = e => { e.preventDefault(); const s = readLink(songLink.value); if (!s) return say(story.music.bad); songLink.value = ''; songLink.blur(); $('#caption').classList.remove('on'); $('#stopsong').hidden = false; music.choose(s.v, s.p) }
-$('#stopsong').onclick = () => { $('#stopsong').hidden = true; music.choose('') }
+const music = new Music($('#player'), {share: m => net?.send({t: 'music', ...m}), problem: k => { say(story.music[k], 6); if (k === 'tap') openPage('menu'); $('#music .hint').textContent = story.music[k] }, active: on => { sound.hush(on); $('#songtools').hidden = !music.v; $('#music .hint').textContent = story.music.hint } }); music.loud(save.volume)
+const songForm = $('#music'), songLink = $('#link'), volume = $('#volume'), touch = matchMedia('(pointer:coarse)').matches; songForm.querySelector('h3').textContent = story.music.title; songForm.querySelector('.hint').textContent = story.music.hint; songForm.querySelector('[type=submit]').textContent = story.music.play; $('#stopsong').textContent = story.music.stop; songForm.querySelector('label').textContent = story.music.volume; songLink.placeholder = 'youtu.be/…'; volume.value = save.volume
+volume.oninput = () => { save.volume = +volume.value; music.loud(save.volume); store() }
+
+// ---- Pages: settings and letters fill the screen. The phone's own back gesture closes them.
+const pages = {menu: $('#menu'), chat: $('#chat')}; let page = null, covered = false, coverTimer = 0
+function showPage(name) {
+  page = name; for (const k in pages) { pages[k].classList.toggle('on', k === name); pages[k].inert = k !== name } document.activeElement?.blur?.()
+  clearTimeout(coverTimer); covered = false; if (name) coverTimer = setTimeout(() => { covered = true }, 450); controls.keys.clear()
+  if (name === 'chat') { $('#toasts').replaceChildren(); $('#log').scrollTop = 1e6; if (!touch && net) words.focus({preventScroll: true}) }
+}
+function openPage(name) { if (name === page) return; if (name && !page) history.pushState({page: 1}, ''); else if (!name && history.state?.page) return history.back(); showPage(name) }
+addEventListener('popstate', () => { if (page) showPage(null) })
+const words = $('#words'), menu = pages.menu
+menu.querySelector('h2').textContent = story.settings.title; $('#tally').previousElementSibling.textContent = story.settings.presents; for (const b of document.querySelectorAll('.back span')) b.textContent = story.settings.back
+$('#menuopen').onclick = () => openPage('menu'); $('#chatopen').onclick = () => openPage('chat'); $('#menuclose').onclick = $('#chatclose').onclick = () => openPage(null)
+addEventListener('keydown', e => { if (e.key === 'Escape' && page) openPage(null); else if (e.key === 'Enter' && playing && !page && document.activeElement === document.body && $('#note').hidden) { e.preventDefault(); openPage('chat') } })
+// Keep the writing line above the phone keyboard
+visualViewport?.addEventListener('resize', () => { const v = visualViewport, small = innerHeight - v.height > 80; pages.chat.style.height = small ? v.height + 'px' : ''; if (small) scrollTo(0, 0); $('#log').scrollTop = 1e6 })
+$('.petals').append(...Array.from({length: 9}, (_, i) => { const p = document.createElement('i'); p.style.cssText = `left:${(i * 37 + 9) % 97}%;animation-duration:${11 + i * 1.7 % 7}s;animation-delay:${-i * 2.3}s;scale:${.7 + i % 4 * .16}`; return p }))
+songForm.onsubmit = e => { e.preventDefault(); const s = readLink(songLink.value); if (!s) { $('#music .hint').textContent = story.music.bad; return }; songLink.value = ''; songLink.blur(); music.choose(s.v, s.p) }
+$('#stopsong').onclick = () => music.choose('')
 
 // ---- Scenes. Each one locks movement, frames a shot, then hands control back.
 const controls = new Controls(canvas, $('#stick')); let playing = false, busy = false, shot = null, sitting = false, asking = null, claiming = null, yaw = 0, pitch = .16, dist = 4.3, camDist = 4.3, idle = 0
@@ -180,19 +195,26 @@ const EMOTES = ['Wave', 'Laugh', 'Heart']
 function emote(name) { if (busy || sitting && name !== 'Heart' || !playing) return; if (name === 'Heart') sendHearts(player); else perform(name) }
 // ---- Chat: tap an icon to send it at once, or write a line
 const isIcon = t => story.chat.icons.includes(t) || /^\p{Extended_Pictographic}[\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f]*$/u.test(t) && t.length < 16
+const asSticker = t => t[0] === ':' && Object.hasOwn(story.chat.stickers, t.slice(1)) ? t.slice(1) : null
+const stickerImage = (name, who) => { const img = new Image(224, 224); img.src = `game/ui/stickers/${name === 'hug' ? 'us' : who === 'man' ? 'him' : 'her'}_${name}.webp`; img.alt = story.chat.stickers[name]; img.draggable = false; return img }
+function letter(text, mine) { const p = document.createElement('p'), s = asSticker(text), from = mine === (role === 'man') ? 'man' : 'woman'; if (s) { p.className = 'sticker'; p.append(stickerImage(s, from)) } else { p.textContent = text; if (isIcon(text)) p.className = 'big' } p.classList.toggle('mine', mine); return p }
+const emptyLog = () => { const p = document.createElement('p'); p.className = 'empty'; p.textContent = story.chat.empty; $('#log').replaceChildren(p) }; emptyLog()
 function toast(text, mine) {
-  const line = tag => { const p = document.createElement('p'), who = document.createElement('small'); who.textContent = mine ? story.chat.me : role === 'man' ? story.chat.her : story.chat.him; p.append(who, text); $(tag).append(p); return p }
-  line('#log'); while ($('#log').children.length > 40) $('#log').firstChild.remove(); $('#log').scrollTop = 1e6
-  const p = line('#toasts'); p.classList.toggle('big', isIcon(text)); p.classList.toggle('mine', mine); while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove(); setTimeout(() => p.remove(), mine ? 1800 : 6000); if (!mine) sound.chime()
+  const log = $('#log'), box = $('#toasts'); log.querySelector('.empty')?.remove(); log.append(letter(text, mine)); while (log.children.length > 60) log.firstChild.remove(); log.scrollTop = 1e6
+  if (!mine) sound.chime(); if (mine || page === 'chat') return
+  const p = letter(text, mine); box.append(p); while (box.children.length > (asSticker(text) ? 1 : 3)) box.firstChild.remove(); setTimeout(() => p.remove(), 6500)
 }
+const LOVING = ['❤️', '😘', '🥰', ':love', ':hug']
+let hint1 = 0
 function chatSend(text) {
-  text = text.trim().slice(0, 120); if (!text) return
-  if (net && !(net.peer && net.send({t: 'c', m: text}))) return say(story.chat.nobody)
-  toast(text, true); if (['❤️', '😘', '🥰'].includes(text)) emote('Heart'); else if (text === '😂') emote('Laugh'); else if (text === '👋') emote('Wave')
+  text = text.trim().slice(0, 120); if (!text) return false
+  if (net && !(net.peer && net.send({t: 'c', m: text}))) { words.placeholder = story.chat.nobody; clearTimeout(hint1); hint1 = setTimeout(() => { words.placeholder = story.chat.placeholder }, 3500); return false }
+  toast(text, true); if (LOVING.includes(text)) emote('Heart'); else if (text === '😂' || text === ':laugh') emote('Laugh'); else if (text === '👋' || text === ':wave') emote('Wave'); return true
 }
+function layStickers() { $('#stickers').replaceChildren(...Object.keys(story.chat.stickers).map(n => { const b = document.createElement('button'); b.type = 'button'; b.append(stickerImage(n, role)); b.onclick = () => { b.blur(); chatSend(':' + n) }; return b })) }
 $('#emoji').append(...story.chat.icons.map(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = () => { b.blur(); chatSend(t) }; return b }))
 words.placeholder = story.chat.placeholder; $('#write button').textContent = story.chat.send
-$('#write').onsubmit = e => { e.preventDefault(); chatSend(words.value); words.value = '' }
+$('#write').onsubmit = e => { e.preventDefault(); if (chatSend(words.value)) words.value = '' }
 
 
 // ---- Playing together
@@ -206,6 +228,7 @@ function rejoin() { if (!net) return; const s = track.sample(performance.now());
 function status() {
   const t = story.together, words = !net || net.peer ? '' : net.moved ? t.moved : !net.up ? t.lost : role === 'man' ? t.invite : t.waiting
   invite.hidden = !words; invite.textContent = words; invite.disabled = !!net && (!net.up || role !== 'man'); pal.root.visible = !net || net.peer
+  $('#together').hidden = !net?.peer; $('#together').textContent = t.both[role]; $('#chat h2').textContent = !net ? story.chat.alone : role === 'man' ? story.chat.toHer : story.chat.toHim
 }
 invite.onclick = async () => { invite.blur(); const url = linkFor(seat.room, 'woman'); try { if (matchMedia('(pointer:coarse)').matches && navigator.share) await navigator.share({title: story.title, url}); else { await navigator.clipboard.writeText(url); say(story.together.copied) } } catch (e) { if (e.name !== 'AbortError') prompt(story.together.copy, url) } }
 function putDown() { const h = holds.get(pal); if (h) { holds.delete(pal); rest(h.p) } }
@@ -215,13 +238,13 @@ function receive(m) {
   const p = presents[m.i]
   if (m.t !== 'out' && m.t !== 'lost') heardAt = performance.now()
   if (m.t === 'p') { if (!net.peer) { net.peer = true; track.clear(); announce(); say(story.together.here) } track.push(m, performance.now()) }
-  else if (m.t === 'hi') { for (const i of found) if (!m.found.includes(i)) net.send({t: 'found', i}); m.found.forEach(i => { if (presents[i] && !presents[i].found) { markFound(i); rest(presents[i]) } }); store(); track.clear(); if (m.music) music.set(m.music); else if (music.v) net.send({t: 'music', ...music.state}); if (m.peer) { announce(); say(story.together.here) } else if (!greeted) { if (role === 'man') openMenu(true); else say(story.together.waiting) } greeted = true }
+  else if (m.t === 'hi') { for (const i of found) if (!m.found.includes(i)) net.send({t: 'found', i}); m.found.forEach(i => { if (presents[i] && !presents[i].found) { markFound(i); rest(presents[i]) } }); store(); track.clear(); if (m.music) music.set(m.music); else if (music.v) net.send({t: 'music', ...music.state}); if (m.peer) { announce(); say(story.together.here) } else if (!greeted) { if (role === 'man') openPage('menu'); else say(story.together.waiting) } greeted = true }
   else if (m.t === 'in') { track.clear(); announce(); sound.chime(); say(role === 'man' ? story.together.sheCame : story.together.heCame) }
   else if (m.t === 'out' || m.t === 'lost') { putDown(); pal.release(); track.clear(); claiming?.(false); asking?.(null); say(m.t === 'out' ? story.together.left : m.moved ? story.together.moved : story.together.lost) }
   else if (m.t === 'a') { if (Object.hasOwn(pal.actions, m.n) && !pairing) later(() => pal.play(m.n, {speed: clamp(+m.v || 1, .5, 2), hold: !!m.h})) }
   else if (m.t === 'music') { if (m.v && m.v !== music.v) say(role === 'man' ? story.music.sheChose : story.music.heChose); music.set(m) }
   else if (m.t === 'r') later(() => pal.release())
-  else if (m.t === 'c') { if (typeof m.m === 'string' && m.m.trim()) { const text = m.m.slice(0, 120); toast(text, false); if (text === '❤️' || text === '😘' || text === '🥰') sendHearts(pal) } }
+  else if (m.t === 'c') { if (typeof m.m === 'string' && m.m.trim()) { const text = m.m.slice(0, 120); toast(text, false); if (LOVING.includes(text)) sendHearts(pal) } }
   else if (m.t === 'hug') {
     if (![m.a, m.x, m.z].every(Number.isFinite)) return
     const plan = {a: m.a + Math.PI, x: m.x, z: m.z, agreed: true}
@@ -323,7 +346,7 @@ function step(dt) {
   if (playing && (saveTimer += dt) > 5 && !busy && !sitting) { saveTimer = 0; Object.assign(save, {x: player.pos.x, z: player.pos.z, yaw: player.yaw}); store() }
   const f = world.spots.fire; sound.update(time, Math.hypot(player.pos.x - f.x, player.pos.z - f.z)); tick(time, gl.domElement.height, cam.fov, cam, snow); dome.position.copy(cam.position)
 }
-const render = () => composer ? composer.render() : gl.render(scene, cam)
+const render = () => covered ? 0 : composer ? composer.render() : gl.render(scene, cam)
 let last = 0
 function frame(now) { requestAnimationFrame(frame); if (document.hidden) { last = now; return } const ms = now - last; last = now; step(Math.min(.05, ms / 1000)); render(); if (playing && document.visibilityState === 'visible') governor.frame(ms) }
 
@@ -334,7 +357,7 @@ function begin(withSound, together = false) {
     if (save.room !== seat.room) { Object.assign(save, {room: seat.room, together: [], x: role === 'man' ? .9 : -.4, z: 14.4, yaw: Math.PI}); store() }
     useFound(save.together); player.pos.set(save.x, 0, save.z); player.yaw = save.yaw; player.setLevel(0); collide(player.pos, .3, world.colliders); net = new Link(seat, receive)
   }
-  playing = true; yaw = player.yaw + Math.PI; pitch = .14; target.set(player.pos.x, 1.28, player.pos.z); intro.classList.add('gone'); setTimeout(() => { intro.hidden = true }, 1200); $('#hud').hidden = false; $('#write').hidden = !together; status(); if (withSound) sound.start()
+  playing = true; yaw = player.yaw + Math.PI; pitch = .14; target.set(player.pos.x, 1.28, player.pos.z); intro.classList.add('gone'); setTimeout(() => { intro.hidden = true }, 1200); $('#hud').hidden = false; $('#write').hidden = !together; layStickers(); status(); if (withSound) sound.start()
 }
 collide(player.pos, .3, world.colliders); step(1 / 60); render()
 const canLink = await online, alone = $('#alone'), hint0 = $('#intro small')
@@ -344,6 +367,6 @@ start.onclick = () => begin(true, canLink)
 alone.textContent = story.together.alone; alone.hidden = !canLink || !!seat?.invited; alone.onclick = () => begin(true)
 if (sessionStorage.snowfallResume) { const together = sessionStorage.snowfallResume === 'together' && canLink; delete sessionStorage.snowfallResume; begin(false, together); addEventListener('pointerdown', () => sound.start(), {once: true}) }
 addEventListener('visibilitychange', () => { if (document.hidden) { store(); player.speed = 0; sentAt = 0; share(); sound.ctx?.suspend() } else if (playing) { heardAt = performance.now(); sound.ctx?.resume() } })
-if (params.has('debug')) window.snowfall = {T, scene, cam, gl, get player() { return player }, get man() { return pal }, get net() { return net }, get found() { return found }, emote, track, music, seat: () => seat, world, presents, save, act, controls, governor, begin, tier, step, render, view(y, p, d) { yaw = y; pitch = p; dist = d; camDist = d }, look(px, py, pz, x, y, z) { cam.position.set(px, py, pz); cam.lookAt(x, y, z); tick(time, gl.domElement.height, cam.fov, cam, snow) }, get state() { return {busy, sitting, actions: actions.map(a => a.label), yaw, camDist, caption: $('#caption').textContent} }}
+if (params.has('debug')) window.snowfall = {T, scene, cam, gl, get player() { return player }, get man() { return pal }, get net() { return net }, get found() { return found }, emote, track, music, sound, seat: () => seat, world, presents, save, act, controls, governor, begin, tier, step, render, view(y, p, d) { yaw = y; pitch = p; dist = d; camDist = d }, look(px, py, pz, x, y, z) { cam.position.set(px, py, pz); cam.lookAt(x, y, z); tick(time, gl.domElement.height, cam.fov, cam, snow) }, get state() { return {busy, sitting, actions: actions.map(a => a.label), yaw, camDist, caption: $('#caption').textContent} }}
 if (!params.has('manual')) requestAnimationFrame(frame)
 document.documentElement.dataset.ready = '1'

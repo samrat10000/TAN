@@ -19,20 +19,20 @@ export function readLink(text) {
 }
 
 export class Music {
-  constructor(box, {share, problem, active}) { this.box = box; this.share = share; this.problem = problem; this.active = active; this.v = ''; this.on = false; this.base = this.at = this.lead = 0; this.muted = false; setInterval(() => this.follow(), 2000) }
+  constructor(box, {share, problem, active}) { this.box = box; this.share = share; this.problem = problem; this.active = active; this.v = ''; this.on = false; this.base = this.at = this.lead = 0; this.volume = 70; setInterval(() => this.follow(), 2000) }
   get state() { return {v: this.v, p: this.now(), on: this.on ? 1 : 0} }
   now() { return this.base + (this.on ? (performance.now() - this.at) / 1000 : 0) }
   // Songs repeat, so a long evening never falls silent
   want() { const d = this.ready && this.loaded === this.v ? this.yt.getDuration() : 0; return d > 1 ? this.now() % d : this.now() }
   choose(v, p = 0) { this.set({v, p, on: v ? 1 : 0}); this.share(this.state) }
   set({v, p, on}) { if (v && !/^[\w-]{11}$/.test(v)) return; this.v = v || ''; this.on = !!(v && on); this.base = Math.max(0, +p || 0); this.at = performance.now(); this.apply() }
-  mute(m) { this.muted = m; if (this.ready) m ? this.yt.mute() : this.yt.unMute() }
+  loud(v) { this.volume = v; if (this.ready) this.yt.setVolume(v) }
   async apply() {
     this.box.hidden = !this.v; this.active(this.on)
     if (!this.v) { this.loaded = ''; if (this.ready) this.yt.stopVideo(); return }
     if (!this.yt) {
       if (this.making) return; this.making = true
-      try { const YT = await loadApi(); if (!this.v) return; const spot = document.createElement('div'); this.box.prepend(spot); this.yt = new YT.Player(spot, {width: 200, height: 200, playerVars: {controls: 0, disablekb: 1, playsinline: 1, rel: 0, origin: location.origin}, events: {onReady: () => { this.ready = true; this.yt.setVolume(65); this.mute(this.muted); this.apply() }, onStateChange: e => this.changed(e.data), onAutoplayBlocked: () => this.tap(), onError: e => this.failed(e.data)}}) }
+      try { const YT = await loadApi(); if (!this.v) return; const spot = document.createElement('div'); this.box.prepend(spot); this.yt = new YT.Player(spot, {width: 200, height: 200, playerVars: {controls: 0, disablekb: 1, playsinline: 1, rel: 0, origin: location.origin}, events: {onReady: () => { this.ready = true; this.yt.setVolume(this.volume); this.apply() }, onStateChange: e => this.changed(e.data), onAutoplayBlocked: () => this.tap(), onError: e => this.failed(e.data)}}) }
       catch (e) { console.warn(e); this.set({}); this.problem('offline') } finally { this.making = false } return
     }
     if (!this.ready) return
