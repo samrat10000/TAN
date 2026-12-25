@@ -15,6 +15,18 @@ npm start        # open http://localhost:5180
 npm run phone    # also lets devices on the same Wi-Fi connect, and prints the address
 ~~~
 
+### Two players
+
+~~~sh
+npm run together      # game plus live rooms on this computer: http://localhost:5181
+npx wrangler@4 login  # once, with a free Cloudflare account
+npm run deploy        # puts the game online and prints its address
+~~~
+
+The first player taps **Play together** and is the man. The invite link he shares seats her as the woman. Each link belongs to one private room, and found presents are remembered there. Anyone holding the link can join, so share it only with her.
+
+`server/worker.js` is the relay, `game/net.js` is the connection. Everything in `game/` is publicly readable once deployed, including the notes in `game/story.js`.
+
 - All in-game words are in `game/story.js`.
 - `npm run pack` rebuilds `game/assets` and `vendor` after a model changes (run `npm ci` first). `python tools/textures.py` rebuilds the village surfaces.
 - [Progress](PROGRESS.md) and [asset requests](ASSET_REQUESTS.md)

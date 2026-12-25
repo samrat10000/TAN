@@ -9,6 +9,7 @@ const types = {'.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/jav
 const open = /^(index\.html|snowfall\.mjs|(game|vendor)[\\/].+)$/
 createServer(async (q, r) => {
   try {
+    if (q.url === '/ws') { r.writeHead(204); return r.end() } // No live rooms here: see "npm run together"
     const path = decodeURIComponent(new URL(q.url, 'http://x').pathname), file = normalize(join(root, path === '/' ? 'index.html' : path)), base = root.endsWith(sep) ? root : root + sep
     if (!file.startsWith(base) || !open.test(file.slice(base.length))) throw 0
     const body = await readFile(file); r.writeHead(200, {'content-type': types[extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache'}); r.end(body)

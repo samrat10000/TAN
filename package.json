@@ -8,6 +8,8 @@
   "scripts": {
     "start": "node tools/serve.mjs",
     "phone": "node tools/serve.mjs --lan",
+    "together": "node tools/site.mjs && npx wrangler@4 dev --port 5181",
+    "deploy": "node tools/site.mjs && npx wrangler@4 deploy",
     "pack": "node tools/pack.mjs",
     "test": "node tools/verify.mjs"
   },

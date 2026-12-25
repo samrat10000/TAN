@@ -8,13 +8,24 @@
 - Village square: five houses, lamp posts, string lights, fire pit, bench, snowman, chapel, boundary wall, forest and mountains.
 - Dusk sky, moonlight shadows, snowfall, chimney smoke, flickering lanterns, footprints, fog. Bloom on high quality.
 - Companion: waves, talks, hugs, walks with the player or waits.
-- Three hidden presents with notes, a finale, warming hands at the fire, sitting on the bench.
+- Eight hidden presents with notes you can reopen, a finale, warming hands at the fire, sitting on the bench.
 - Touch joystick, swipe, contextual buttons, keyboard and mouse.
 - Synthesised wind, fire, footsteps and an improvised music box.
 - Three graphics levels, automatic resolution scaling, character and tree LOD switching.
 - Progress saved in the browser.
 
+## Phase 2: two players, built, not yet deployed
+
+- Private room by invite link: he hosts as the man, she joins as the woman. One seat each.
+- Live movement, waves, laughs, hearts, sitting side by side, and a hug both screens play together.
+- Shared present hunt. Only one player can open each present, and the room remembers what was found.
+- Reconnects by itself. A silent or sleeping phone counts as away after ten seconds.
+- Runs on a Cloudflare Worker and Durable Object, inside the free plan. Solo play still works.
+
 ## Checked
+
+- Two separate browsers against the local relay: joining, movement, hug, both asking for a hug at once, both opening one present at once, leaving, returning, dropped connection and full hunt.
+- The relay refuses other sites, malformed rooms and junk messages.
 
 - `npm test` passes on the original models.
 - Automated runs in Chrome: every interaction, touch input at 390 x 844, saving and reloading, and running into walls, props and the tree from 24 directions.
@@ -22,6 +33,9 @@
 
 ## Known issues
 
+- Two-player play is untested over the real internet or mobile data.
+- The companion's spoken lines appear only in solo play.
+- A finished hunt cannot be restarted. A new room starts a new one.
 - Not yet tested on a real phone or tablet, or in Safari.
 - Houses, presents and props are code-built stand-ins. See `ASSET_REQUESTS.md`.
 - House doors do not open and there are no interiors.
@@ -31,7 +45,7 @@
 
 ## Next
 
-1. Test on the actual phone and tablet, then tune the medium level.
+1. Deploy, then test on the actual phone and tablet, then tune the medium level.
 2. Replace `game/story.js` text with personal words.
 3. Swap in Codex's presents and buildings.
-4. Villagers with activities, then treats to collect.
+4. Villagers with activities, then treats to collect together.

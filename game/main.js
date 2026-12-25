@@ -8,6 +8,7 @@ import {Controls} from './controls.js'
 import {makePresent} from './presents.js'
 import {Sound} from './sound.js'
 import {V, random} from './build.js'
+import {findRoom, makeRoom, linkFor, relayReady, Link, Track, DELAY} from './net.js'
 import story from './story.js'
 
 const $ = q => document.querySelector(q), {damp, clamp, lerp} = T.MathUtils, params = new URLSearchParams(location.search)
@@ -15,10 +16,12 @@ const wait = s => new Promise(r => timers.push({t: s, r})), timers = []
 
 // ---- Saved progress
 const KEY = 'snowfall.v1'
-const save = {found: [], met: false, follow: false, hugs: 0, sound: true, quality: 'auto', x: 0, z: 14.4, yaw: Math.PI, finale: false}
+const save = {found: [], met: false, follow: false, hugs: 0, sound: true, quality: 'auto', x: 0, z: 14.4, yaw: Math.PI, room: '', together: []}
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')) } catch { /* private mode: play without saving */ }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* see above */ } }
 
+let seat = findRoom(), net = null, role = 'woman', pairing = false
+const online = relayReady(), track = new Track()
 const tierName = params.get('quality') || (save.quality === 'auto' ? firstTier() : save.quality), tier = TIERS[tierName] || TIERS.medium
 
 // ---- Renderer
@@ -58,7 +61,9 @@ scene.add(snow, smoke(world.chimneys, tier.smoke), flames(world.spots.fire), spa
 }
 
 const levels = [...new Set(tier.tree)], trees = levels.map(() => new T.Group())
-const [player, man, lanternFile, ...firs] = await Promise.all([Actor.load(loader, 'woman', tier.player), Actor.load(loader, 'man', tier.man), loadModel(loader, 'prop_lantern_wall', 0), ...levels.map(l => loadModel(loader, 'square_fir', l))])
+// Until we know who you are, both characters need their close-up level
+const both = [...new Set([...tier.player, ...tier.man])].sort(), detail = who => seat ? seat.role === who ? tier.player : tier.man : both
+const [woman, man, lanternFile, ...firs] = await Promise.all([Actor.load(loader, 'woman', detail('woman')), Actor.load(loader, 'man', detail('man')), loadModel(loader, 'prop_lantern_wall', 0), ...levels.map(l => loadModel(loader, 'square_fir', l))])
 
 { // Lanterns: the supplied model, instanced
   const src = lanternFile.scenes[tier.lantern]; src.updateMatrixWorld(true)
@@ -84,12 +89,17 @@ if (tier.bloom) {
 resize()
 
 // ---- Cast and presents
-scene.add(player.root, man.root)
+let player = woman, pal = man; scene.add(woman.root, man.root)
 player.pos.set(save.x, 0, save.z); player.yaw = save.yaw
-const MAN = V(1.9, 0, 4.9); man.pos.copy(MAN); man.yaw = 0
-const spots = [world.toWorld(world.houses[0], .9, -world.houses[0].d - .75), [7.75, 8.5], world.toWorld(world.houses[1], 3.45, -2.6)]
-const presents = spots.map(([x, z], i) => { const p = makePresent(m, i); p.at = V(x, groundHeight(x, z), z); p.root.position.copy(p.at); p.root.rotation.y = i * 1.1; scene.add(p.root); p.found = save.found.includes(i); if (p.found) p.setOpen(1); return p })
-const tally = $('#tally'); presents.forEach(p => { const i = document.createElement('i'); i.classList.toggle('found', p.found); tally.append(i) })
+const MAN = V(1.9, 0, 4.9); pal.pos.copy(MAN); pal.yaw = 0
+const spots = [world.toWorld(world.houses[0], .9, -world.houses[0].d - .75), [7.75, 8.5], world.toWorld(world.houses[1], 3.45, -2.6), world.toWorld(world.houses[2], -1.2, -6.2), world.toWorld(world.houses[4], 3.6, -2.4), world.toWorld(world.houses[3], 1.5, -6.4), [-3.3, 16.6], [-12.3, 10.6]]
+const presents = spots.map(([x, z], i) => { const p = makePresent(m, i); p.at = V(x, groundHeight(x, z), z); p.root.position.copy(p.at); p.root.rotation.y = i * 1.1; scene.add(p.root); p.found = false; return p })
+let found = []
+const tally = $('#tally'); presents.forEach((p, i) => { const b = document.createElement('button'); b.setAttribute('aria-label', `Present ${i + 1}`); b.append(document.createElement('i')); b.onclick = () => { b.blur(); if (p.found && !busy && $('#note').hidden) note(i) }; tally.append(b) })
+const rest = p => { p.root.position.copy(p.at); p.lid.visible = true; p.setOpen(p.found ? 1 : 0) }
+function markFound(i) { const p = presents[i]; if (!p) return; p.found = true; if (!found.includes(i)) found.push(i); tally.children[i].classList.add('found') }
+function useFound(list) { found = list; presents.forEach((p, i) => { p.found = false; tally.children[i].classList.remove('found'); if (list.includes(i)) markFound(i); rest(p) }) }
+useFound(save.found)
 
 // ---- Interface
 let captionTimer = 0
@@ -97,39 +107,111 @@ const say = (text, s = 4.6) => { $('#caption').textContent = text; $('#caption')
 const sound = new Sound(); sound.on = save.sound
 const soundButton = $('#sound'), qualityButton = $('#quality'), label = () => { soundButton.textContent = save.sound ? 'Sound on' : 'Sound off'; qualityButton.textContent = `Graphics: ${save.quality}` }; label()
 soundButton.onclick = () => { save.sound = !save.sound; sound.toggle(save.sound); label(); store(); soundButton.blur() }
-qualityButton.onclick = () => { const o = ['auto', 'low', 'medium', 'high']; save.quality = o[(o.indexOf(save.quality) + 1) % 4]; Object.assign(save, {x: player.pos.x, z: player.pos.z, yaw: player.yaw}); store(); label(); clearTimeout(qualityButton.t); qualityButton.t = setTimeout(() => { sessionStorage.snowfallResume = 1; location.reload() }, 1100) }
+qualityButton.onclick = () => { const o = ['auto', 'low', 'medium', 'high']; save.quality = o[(o.indexOf(save.quality) + 1) % 4]; Object.assign(save, {x: player.pos.x, z: player.pos.z, yaw: player.yaw}); store(); label(); clearTimeout(qualityButton.t); qualityButton.t = setTimeout(() => { sessionStorage.snowfallResume = net ? 'together' : 'alone'; location.reload() }, 1100) }
 
 // ---- Scenes. Each one locks movement, frames a shot, then hands control back.
-const controls = new Controls(canvas, $('#stick')); let playing = false, busy = false, shot = null, sitting = false, held = null, yaw = 0, pitch = .16, dist = 4.3, camDist = 4.3, idle = 0
-const tmp = V(), dir = V(), target = V(0, 1.3, 14), ray = V()
+const controls = new Controls(canvas, $('#stick')); let playing = false, busy = false, shot = null, sitting = false, asking = null, claiming = null, yaw = 0, pitch = .16, dist = 4.3, camDist = 4.3, idle = 0
+const holds = new Map(), tmp = V(), dir = V(), target = V(0, 1.3, 14), ray = V()
 async function approach(actor, x, z, face, seconds = .5) { const a = actor.pos.clone(), y0 = actor.yaw, d = Math.atan2(Math.sin(face - y0), Math.cos(face - y0)); for (let t = 0; t < 1;) { await wait(0); t = Math.min(1, t + frameDt / seconds); const e = t * t * (3 - 2 * t); actor.pos.x = lerp(a.x, x, e); actor.pos.z = lerp(a.z, z, e); actor.yaw = y0 + d * e } }
 // Picks the first camera angle with nothing standing in the way
 const clearYaw = (at, pitch, d, yaws) => { let best = yaws[0], far = -1; for (const y of yaws) { const f = rayHit(at, dir.set(Math.sin(y) * Math.cos(pitch), Math.sin(pitch), Math.cos(y) * Math.cos(pitch)), d + .5, world.colliders, .3, true); if (f > far + .05) { far = f; best = y } } return best }
 const scenes = {
-  async hello() { say(story.hello[save.met ? 1 + (Math.random() * 2 | 0) : 0], 5.5); save.met = true; store(); man.smile = 1; man.play('Laugh', {speed: .9}); const a = Math.atan2(man.pos.x - player.pos.x, man.pos.z - player.pos.z); await approach(player, player.pos.x, player.pos.z, a, .3); await player.play('Wave', {speed: 1.15}); man.smile = .35 },
-  async hug() {
-    let a = Math.atan2(man.pos.x - player.pos.x, man.pos.z - player.pos.z); const mx = (man.pos.x + player.pos.x) / 2, mz = (man.pos.z + player.pos.z) / 2, D = HUG / 2
+  async hello() { say(story.hello[save.met ? 1 + (Math.random() * 2 | 0) : 0], 5.5); save.met = true; store(); pal.smile = 1; pal.play('Laugh', {speed: .9}); const a = Math.atan2(pal.pos.x - player.pos.x, pal.pos.z - player.pos.z); await approach(player, player.pos.x, player.pos.z, a, .3); await perform('Wave', {speed: 1.15}); pal.smile = .35 },
+  // a: direction from me to my partner. Online, both phones run this same scene from the same plan.
+  async hug(plan) {
+    plan ||= {a: Math.atan2(pal.pos.x - player.pos.x, pal.pos.z - player.pos.z), x: (pal.pos.x + player.pos.x) / 2, z: (pal.pos.z + player.pos.z) / 2}
+    if (net && !plan.agreed) { plan = await askHug(plan); if (!plan) return say(story.together.busy) }
+    const {a, x: mx, z: mz} = plan, D = HUG / 2; pairing = true
     const near = Math.sin(yaw - a) >= 0 ? 1 : -1, mid = V(mx, 1.12, mz); shot = {yaw: clearYaw(mid, .1, 3.1, [1.35, 1.8, -1.35, -1.8, 1, 2.15, -1, -2.15].map(q => a + q * near)), pitch: .1, dist: 3.1, at: mid}
-    await Promise.all([approach(player, mx - Math.sin(a) * D, mz - Math.cos(a) * D, a, .7), approach(man, mx + Math.sin(a) * D, mz + Math.cos(a) * D, a + Math.PI, .7)])
-    player.smile = man.smile = 1; const both = [player.play('Hug', {speed: .8}), man.play('Hug', {speed: .8})]; await wait(1.1); sparks.burst(V(mx, 1.2, mz), 46, .9); sound.chime(); say(story.hug[save.hugs++ % 3]); store(); await Promise.all(both)
-    await Promise.all([approach(player, mx - Math.sin(a) * .62, mz - Math.cos(a) * .62, a, .5), approach(man, mx + Math.sin(a) * .62, mz + Math.cos(a) * .62, a + Math.PI, .5)]); man.smile = .35; player.smile = 0
+    await Promise.all([approach(player, mx - Math.sin(a) * D, mz - Math.cos(a) * D, a, .7), approach(pal, mx + Math.sin(a) * D, mz + Math.cos(a) * D, a + Math.PI, .7)])
+    player.smile = pal.smile = 1; const both = [player.play('Hug', {speed: .8}), pal.play('Hug', {speed: .8})]; await wait(1.1); sparks.burst(V(mx, 1.2, mz), 46, .9); sound.chime(); { const lines = net ? story.together.hug : story.hug; say(lines[save.hugs++ % lines.length]) } store(); await Promise.all(both)
+    await Promise.all([approach(player, mx - Math.sin(a) * .62, mz - Math.cos(a) * .62, a, .5), approach(pal, mx + Math.sin(a) * .62, mz + Math.cos(a) * .62, a + Math.PI, .5)]); pal.smile = .35; player.smile = 0; pairing = false; rejoin()
   },
-  async follow() { save.follow = !save.follow; say(save.follow ? story.follow : story.wait); if (!save.follow) MAN.copy(man.pos); store(); man.play('Wave', {speed: 1.3}) },
+  async follow() { save.follow = !save.follow; say(save.follow ? story.follow : story.wait); if (!save.follow) MAN.copy(pal.pos); store(); pal.play('Wave', {speed: 1.3}) },
   async present(i) {
+    if (net && !await claim(i)) return say(net.up ? story.together.taken : story.together.lost)
     const p = presents[i], a = Math.atan2(p.at.x - player.pos.x, p.at.z - player.pos.z), X = p.at.x - Math.sin(a) * .62, Z = p.at.z - Math.cos(a) * .62; await approach(player, X, Z, a, .45)
     const away = Math.atan2(player.pos.x, player.pos.z); shot = {yaw: a + (Math.abs(Math.sin(a + .7 - away)) < Math.abs(Math.sin(a - .7 - away)) ? .7 : -.7), pitch: .2, dist: 2.7, at: V(X + Math.sin(a) * .2, p.at.y + 1.0, Z + Math.cos(a) * .2)}
-    const pick = player.play('PickUp', {speed: 1.1}); await wait(1); held = {p, k: 0}; await pick
-    const open = player.play('OpenPresent'); player.smile = 1; await wait(1.35); sound.chime(); sparks.burst(p.root.position.clone().add(V(0, .3, 0)), 60, 1); for (let t = 0; t < 1;) { await wait(0); t = Math.min(1, t + frameDt / .6); p.lid.visible = t < .98; p.setOpen(t * .5) } await open
-    await note(i); held = null; p.lid.visible = true; p.setOpen(1); p.root.position.copy(p.at); p.found = true; save.found.push(i); tally.children[i].classList.add('found'); player.smile = 0; store()
-    if (save.found.length === presents.length) { say(story.allFound, 7); man.smile = 1; save.finale = true; store(); for (let k = 0; k < 4; k++) { sparks.burst(V(0, 5.6, 0), 22, 2.4); await wait(.3) } }
+    const pick = perform('PickUp', {speed: 1.1}); await wait(1); net?.send({t: 'take', i}); holds.set(player, {p, k: 0}); await pick
+    const open = perform('OpenPresent'); player.smile = 1; await wait(1.35); net?.send({t: 'lid', i}); await liftLid(p); await open
+    await note(i); holds.delete(player); markFound(i); rest(p); player.smile = 0; store(); net?.send({t: 'found', i}); if (found.length === presents.length) finale()
   },
-  async warm() { const f = world.spots.fire, a = Math.atan2(f.x - player.pos.x, f.z - player.pos.z); await approach(player, f.x - Math.sin(a) * 1.05, f.z - Math.cos(a) * 1.05, a); const mid = V(f.x - Math.sin(a) * .7, 1.05, f.z - Math.cos(a) * .7); shot = {yaw: clearYaw(mid, .2, 3.2, [.95, -.95, 1.3, -1.3, 1.7, -1.7].map(q => a + q)), pitch: .2, dist: 3.2, at: mid}; say(story.fire); player.smile = .7; await player.play('WarmHands', {speed: .85}); player.smile = 0 },
-  async sit() { const s = world.spots.bench; await approach(player, s.x + Math.sin(s.ry) * SEAT, s.z + Math.cos(s.ry) * SEAT, s.ry, .6); shot = {yaw: s.ry + .62, pitch: .1, dist: 3.5, at: V(s.x + Math.sin(s.ry) * .6, .95, s.z + Math.cos(s.ry) * .6)}; player.play('Sit', {hold: true}); sitting = true; player.smile = .6; say(story.bench, 5.5); await wait(1.6) },
-  async stand() { sitting = false; player.smile = 0; player.release(); const s = world.spots.bench; await wait(.35); await approach(player, s.x + Math.sin(s.ry) * .75, s.z + Math.cos(s.ry) * .75, s.ry, .4) }
+  async warm() { const f = world.spots.fire, a = Math.atan2(f.x - player.pos.x, f.z - player.pos.z); await approach(player, f.x - Math.sin(a) * 1.05, f.z - Math.cos(a) * 1.05, a); const mid = V(f.x - Math.sin(a) * .7, 1.05, f.z - Math.cos(a) * .7); shot = {yaw: clearYaw(mid, .2, 3.2, [.95, -.95, 1.3, -1.3, 1.7, -1.7].map(q => a + q)), pitch: .2, dist: 3.2, at: mid}; say(story.fire); player.smile = .7; await perform('WarmHands', {speed: .85}); player.smile = 0 },
+  async sit() { const s = world.spots.bench, q = side(); await approach(player, s.x + Math.sin(s.ry) * SEAT + Math.cos(s.ry) * q, s.z + Math.cos(s.ry) * SEAT - Math.sin(s.ry) * q, s.ry, .6); shot = {yaw: s.ry + .62, pitch: .1, dist: 3.5, at: V(s.x + Math.sin(s.ry) * .6, .95, s.z + Math.cos(s.ry) * .6)}; perform('Sit', {hold: true}); sitting = true; player.smile = .6; say(story.bench, 5.5); await wait(1.6) },
+  async stand() { sitting = false; player.smile = 0; letGo(); const s = world.spots.bench, q = side(); await wait(.35); await approach(player, s.x + Math.sin(s.ry) * .75 + Math.cos(s.ry) * q, s.z + Math.cos(s.ry) * .75 - Math.sin(s.ry) * q, s.ry, .4) }
 }
 const HUG = +(params.get('hug') || .56), SEAT = +(params.get('seat') || .2)
-function note(i) { const n = $('#note'), s = story.presents[i]; n.querySelector('small').textContent = `Present ${save.found.length + 1} of ${presents.length}`; n.querySelector('h2').textContent = s.title; n.querySelector('p').textContent = s.text; n.hidden = false; const b = n.querySelector('button'); b.focus({preventScroll: true}); return new Promise(r => { b.onclick = () => { n.hidden = true; b.blur(); r() } }) }
-async function act(name, arg) { if (busy) return; busy = true; showActions([]); try { await scenes[name](arg) } finally { busy = false; if (!sitting) shot = null } }
+const side = () => net ? role === 'man' ? -.4 : .4 : 0
+const perform = (name, o = {}) => { net?.send({t: 'a', n: name, v: o.speed || 1, h: o.hold ? 1 : 0}); return player.play(name, o) }
+const letGo = () => { net?.send({t: 'r'}); player.release() }
+async function liftLid(p) { sound.chime(); sparks.burst(p.root.position.clone().add(V(0, .3, 0)), 60, 1); for (let t = 0; t < 1;) { await wait(0); t = Math.min(1, t + frameDt / .6); p.lid.visible = t < .98; p.setOpen(t * .5) } }
+async function finale() { say(story.allFound, 7); pal.smile = 1; for (let k = 0; k < 4; k++) { sparks.burst(V(0, 5.6, 0), 22, 2.4); await wait(.3) } }
+
+// ---- Small gestures, any time
+const heart = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#ff6f7d'; g.shadowColor = '#ff9a7a'; g.shadowBlur = 8; g.beginPath(); g.moveTo(32, 54); g.bezierCurveTo(4, 34, 10, 10, 24, 12); g.quadraticCurveTo(30, 13, 32, 21); g.quadraticCurveTo(34, 13, 40, 12); g.bezierCurveTo(54, 10, 60, 34, 32, 54); g.fill(); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t })()
+const hearts = Array.from({length: 10}, () => { const h = new T.Sprite(new T.SpriteMaterial({map: heart, transparent: true, depthWrite: false, fog: false, toneMapped: false})); h.visible = false; h.t = 0; scene.add(h); return h })
+function sendHearts(actor) { hearts.filter(h => !h.visible).slice(0, 5).forEach((h, i) => { h.visible = true; h.t = -i * .22; h.from = V(actor.pos.x, actor.pos.y + 1.75, actor.pos.z); h.sway = i * 2.1 }) }
+function moveHearts(dt) { for (const h of hearts) if (h.visible) { h.t += dt; const k = Math.max(0, h.t / 2); if (k >= 1) { h.visible = false; continue } h.position.set(h.from.x + Math.sin(h.sway + k * 4) * .22, h.from.y + k * 1.1, h.from.z + Math.cos(h.sway + k * 3) * .12); h.scale.setScalar(.24 * Math.min(1, k * 6)); h.material.opacity = 1 - k ** 3 } }
+const EMOTES = ['Wave', 'Laugh', 'Heart']
+function emote(name) { if (busy || sitting && name !== 'Heart' || !playing) return; if (name === 'Heart') { net?.send({t: 'e'}); sendHearts(player); sound.chime() } else perform(name) }
+$('#emotes').append(...EMOTES.map((n, i) => { const b = document.createElement('button'); b.textContent = n; const k = document.createElement('kbd'); k.textContent = i + 1; b.append(k); b.onclick = () => { b.blur(); emote(n) }; return b }))
+
+// ---- Playing together
+const invite = $('#invite'), err = {x: 0, z: 0}
+let sent = '', sentAt = 0, heardAt = 0
+const seconds = s => new Promise(r => setTimeout(r, s * 1000))
+async function askHug(plan) { const reply = new Promise(r => { asking = r }); if (!net.peer || !net.send({t: 'hug', a: plan.a, x: plan.x, z: plan.z})) { asking = null; return null } const r = await Promise.race([reply, seconds(2.5)]); asking = null; return r === true ? {...plan, agreed: true} : r || null }
+async function claim(i) { const reply = new Promise(r => { claiming = r }); if (!net.send({t: 'claim', i})) { claiming = null; return false } const ok = await Promise.race([reply, seconds(4)]); claiming = null; return !!ok }
+// Glide from where the shared scene left my partner to where they say they are
+function rejoin() { if (!net) return; const s = track.sample(performance.now()); if (s) { err.x = pal.pos.x - s.x; err.z = pal.pos.z - s.z } }
+function status() {
+  const t = story.together, words = !net || net.peer ? '' : net.moved ? t.moved : !net.up ? t.lost : role === 'man' ? t.invite : t.waiting
+  invite.hidden = !words; invite.textContent = words; invite.disabled = !!net && (!net.up || role !== 'man'); pal.root.visible = !net || net.peer
+}
+invite.onclick = async () => { invite.blur(); const url = linkFor(seat.room, 'woman'); try { if (matchMedia('(pointer:coarse)').matches && navigator.share) await navigator.share({title: story.title, url}); else { await navigator.clipboard.writeText(url); say(story.together.copied) } } catch (e) { if (e.name !== 'AbortError') prompt(story.together.copy, url) } }
+function putDown() { const h = holds.get(pal); if (h) { holds.delete(pal); rest(h.p) } }
+function announce() { sent = ''; if (sitting) net.send({t: 'a', n: 'Sit', v: 1, h: 1}) }
+const later = f => setTimeout(f, DELAY)
+function receive(m) {
+  const p = presents[m.i]
+  if (m.t !== 'out' && m.t !== 'lost') heardAt = performance.now()
+  if (m.t === 'p') { if (!net.peer) { net.peer = true; track.clear(); announce(); say(story.together.here) } track.push(m, performance.now()) }
+  else if (m.t === 'hi') { for (const i of found) if (!m.found.includes(i)) net.send({t: 'found', i}); m.found.forEach(i => { if (presents[i] && !presents[i].found) { markFound(i); rest(presents[i]) } }); store(); track.clear(); if (m.peer) { announce(); say(story.together.here) } }
+  else if (m.t === 'in') { track.clear(); announce(); sound.chime(); say(role === 'man' ? story.together.sheCame : story.together.heCame) }
+  else if (m.t === 'out' || m.t === 'lost') { putDown(); pal.release(); track.clear(); claiming?.(false); asking?.(null); if (m.t === 'out') say(story.together.left) }
+  else if (m.t === 'a') { if (Object.hasOwn(pal.actions, m.n) && !pairing) later(() => pal.play(m.n, {speed: clamp(+m.v || 1, .5, 2), hold: !!m.h})) }
+  else if (m.t === 'r') later(() => pal.release())
+  else if (m.t === 'e') { sendHearts(pal); sound.chime() }
+  else if (m.t === 'hug') {
+    if (![m.a, m.x, m.z].every(Number.isFinite)) return
+    const plan = {a: m.a + Math.PI, x: m.x, z: m.z, agreed: true}
+    if (asking) { if (role === 'woman') { net.send({t: 'yes'}); asking(plan) } } // We both asked at once: his plan is used
+    else if (busy || sitting || document.hidden || !playing) net.send({t: 'no'})
+    else { net.send({t: 'yes'}); act('hug', plan) }
+  } else if (m.t === 'yes') asking?.(true)
+  else if (m.t === 'no') asking?.(null)
+  else if (m.t === 'claim') claiming?.(m.ok)
+  else if (m.t === 'take') { if (p && !p.found) holds.set(pal, {p, k: 0}) }
+  else if (m.t === 'lid') { if (p && holds.get(pal)?.p === p) liftLid(p) }
+  else if (m.t === 'found' && p && !p.found) { markFound(m.i); putDown(); rest(p); store(); say(`${role === 'man' ? story.together.sheFound : story.together.heFound} “${story.presents[m.i].title}”`, 5.5); if (found.length === presents.length) finale() }
+  status()
+}
+function share() {
+  if (!net?.up) return; const now = performance.now(), beat = now - sentAt > 3000; if (now - sentAt < 66 || !net.peer && !beat) return
+  const r = (v, k = 100) => Math.round(v * k) / k, m = {t: 'p', x: r(player.pos.x), z: r(player.pos.z), y: r(player.yaw), s: r(player.speed), b: busy || sitting ? 1 : 0}, key = JSON.stringify(m)
+  if ((beat || key !== sent) && net.send({...m, k: Math.round(now)})) { sent = key; sentAt = now }
+}
+function movePartner(dt) {
+  // A phone that sleeps or loses signal says no goodbye. Ten quiet seconds count as one.
+  if (net.peer && performance.now() - heardAt > 10000) { net.peer = false; receive({t: 'out'}) }
+  if (pairing || !net.peer) { pal.speed = 0; return }
+  const s = track.sample(performance.now()); if (!s) return
+  err.x = damp(err.x, 0, 6, dt); err.z = damp(err.z, 0, 6, dt); pal.pos.x = s.x + err.x; pal.pos.z = s.z + err.z; pal.turn(s.y, 18, dt); pal.speed = damp(pal.speed, s.s, 14, dt); if (pal.speed < .03) pal.speed = 0
+  pal.busy = !!s.b; pal.pickLevel(cam.position.distanceTo(pal.pos)); pal.smile = damp(pal.smile, Math.hypot(pal.pos.x - player.pos.x, pal.pos.z - player.pos.z) < 4 ? .5 : .1, 2, dt)
+}
+
+function note(i) { const n = $('#note'), s = story.presents[i]; n.querySelector('small').textContent = `Present ${presents[i].found ? found.indexOf(i) + 1 : found.length + 1} of ${presents.length}`; n.querySelector('h2').textContent = s.title; n.querySelector('p').textContent = s.text; n.hidden = false; const b = n.querySelector('button'); b.focus({preventScroll: true}); return new Promise(r => { b.onclick = () => { n.hidden = true; b.blur(); r() } }) }
+async function act(name, arg) { if (busy) return; busy = true; showActions([]); try { await scenes[name](arg) } finally { busy = pairing = false; if (!sitting) shot = null } }
 
 let shown = ''
 function showActions(list) {
@@ -139,8 +221,9 @@ function showActions(list) {
 let actions = []
 function findActions() {
   if (sitting) return [{label: 'Stand up', name: 'stand'}]
-  const p = player.pos; const i = presents.findIndex(q => !q.found && Math.hypot(q.at.x - p.x, q.at.z - p.z) < 1.45); if (i >= 0) return [{label: 'Open the present', name: 'present', arg: i}]
-  if (Math.hypot(man.pos.x - p.x, man.pos.z - p.z) < 1.9) return save.met ? [{label: 'Hug', name: 'hug'}, {label: save.follow ? 'Wait here' : 'Walk with me', name: 'follow'}] : [{label: 'Say hello', name: 'hello'}]
+  const p = player.pos; const i = presents.findIndex(q => !q.found && holds.get(pal)?.p !== q && Math.hypot(q.at.x - p.x, q.at.z - p.z) < 1.45); if (i >= 0) return [{label: 'Open the present', name: 'present', arg: i}]
+  if (net) { if (net.peer && !pal.busy && Math.hypot(pal.pos.x - p.x, pal.pos.z - p.z) < 1.7) return [{label: 'Hug', name: 'hug'}] }
+  else if (Math.hypot(pal.pos.x - p.x, pal.pos.z - p.z) < 1.9) return save.met ? [{label: 'Hug', name: 'hug'}, {label: save.follow ? 'Wait here' : 'Walk with me', name: 'follow'}] : [{label: 'Say hello', name: 'hello'}]
   const b = world.spots.bench; if (Math.hypot(b.x + Math.sin(b.ry) * .5 - p.x, b.z + Math.cos(b.ry) * .5 - p.z) < 1) return [{label: 'Sit down', name: 'sit'}]
   const f = world.spots.fire; if (Math.hypot(f.x - p.x, f.z - p.z) < 1.8) return [{label: 'Warm your hands', name: 'warm'}]
   return []
@@ -152,21 +235,22 @@ const settle = (a, dt) => { a.pos.y = damp(a.pos.y, groundHeight(a.pos.x, a.pos.
 function movePlayer(dt, input) {
   const l = Math.hypot(controls.x, controls.y), goal = busy || sitting || !playing ? 0 : l * (controls.run ? 3.9 : 1.75); player.speed = damp(player.speed, goal, goal > player.speed ? 7 : 11, dt); if (player.speed < .02) player.speed = 0
   if (goal > .05) { player.turn(Math.atan2(controls.x, controls.y) + yaw, 11, dt); idle = 0; if (performance.now() - controls.lastLook > 1400) yaw += Math.sin(player.yaw - yaw + Math.PI) * dt * .55 * l } else idle += dt
-  if (player.speed && !busy) { const x = player.pos.x, z = player.pos.z; player.pos.x += Math.sin(player.yaw) * player.speed * dt; player.pos.z += Math.cos(player.yaw) * player.speed * dt; if (collide(player.pos, .3, world.colliders)) player.speed = Math.min(player.speed, Math.hypot(player.pos.x - x, player.pos.z - z) / dt + .3); const dx = player.pos.x - man.pos.x, dz = player.pos.z - man.pos.z, d = Math.hypot(dx, dz) || .01; if (d < .72) { player.pos.x = man.pos.x + dx / d * .72; player.pos.z = man.pos.z + dz / d * .72 } }
-  if (idle > 11 && !busy && !sitting && playing) { idle = 0; player.play('ColdIdle') } if (goal > .05 && player.shot?.name === 'ColdIdle') player.release()
+  if (player.speed && !busy) { const x = player.pos.x, z = player.pos.z; player.pos.x += Math.sin(player.yaw) * player.speed * dt; player.pos.z += Math.cos(player.yaw) * player.speed * dt; if (collide(player.pos, .3, world.colliders)) player.speed = Math.min(player.speed, Math.hypot(player.pos.x - x, player.pos.z - z) / dt + .3); if (pal.root.visible) { const dx = player.pos.x - pal.pos.x, dz = player.pos.z - pal.pos.z, d = Math.hypot(dx, dz) || .01; if (d < .72) { player.pos.x = pal.pos.x + dx / d * .72; player.pos.z = pal.pos.z + dz / d * .72 } } }
+  if (idle > 11 && !busy && !sitting && playing) { idle = 0; perform('ColdIdle') } if (goal > .05 && player.shot && player.shot.t < player.shot.end - .23) letGo()
   const step = Math.floor(player.phase * 2); if (player.speed > .5 && step !== lastFoot) { const y = snowHeight(player.pos.x, player.pos.z), deep = y > .06, s = step ? .13 : -.13; sound.step(deep, player.speed > 2.6); if (deep) { const X = player.pos.x + Math.cos(player.yaw) * s, Z = player.pos.z - Math.sin(player.yaw) * s; prints.add(X, snowHeight(X, Z) + .012, Z, player.yaw) } } lastFoot = step
 }
-function moveMan(dt) {
-  const dx = player.pos.x - man.pos.x, dz = player.pos.z - man.pos.z, d = Math.hypot(dx, dz); let goal = 0, face = Math.atan2(dx, dz)
+function movePal(dt) {
+  if (net) return movePartner(dt)
+  const dx = player.pos.x - pal.pos.x, dz = player.pos.z - pal.pos.z, d = Math.hypot(dx, dz); let goal = 0, face = Math.atan2(dx, dz)
   if (!busy) {
-    let gx = dx, gz = dz, gd = d, stop = 1.75; if (!save.follow) { gx = MAN.x - man.pos.x; gz = MAN.z - man.pos.z; gd = Math.hypot(gx, gz); stop = .25 }
-    if (gd > stop + (man.speed ? 0 : .7)) { goal = clamp((gd - stop) * 1.5, .9, 4.2); face = Math.atan2(gx, gz); const o = man.pos.x * Math.sin(face) + man.pos.z * Math.cos(face), side = man.pos.x * Math.cos(face) - man.pos.z * Math.sin(face); if (o < 0 && -o < gd && Math.abs(side) < 2.4 && Math.hypot(man.pos.x, man.pos.z) < 5) face += (side >= 0 ? 1 : -1) * .85 }
-    if (d < 7 || goal) man.turn(face, goal ? 8 : 4, dt)
-    if (playing && !waved && d < 7.5 && !save.follow) { waved = true; man.play('Wave'); man.smile = .8; if (!save.met) say(story.greet, 5) }
+    let gx = dx, gz = dz, gd = d, stop = 1.75; if (!save.follow) { gx = MAN.x - pal.pos.x; gz = MAN.z - pal.pos.z; gd = Math.hypot(gx, gz); stop = .25 }
+    if (gd > stop + (pal.speed ? 0 : .7)) { goal = clamp((gd - stop) * 1.5, .9, 4.2); face = Math.atan2(gx, gz); const o = pal.pos.x * Math.sin(face) + pal.pos.z * Math.cos(face), side = pal.pos.x * Math.cos(face) - pal.pos.z * Math.sin(face); if (o < 0 && -o < gd && Math.abs(side) < 2.4 && Math.hypot(pal.pos.x, pal.pos.z) < 5) face += (side >= 0 ? 1 : -1) * .85 }
+    if (d < 7 || goal) pal.turn(face, goal ? 8 : 4, dt)
+    if (playing && !waved && d < 7.5 && !save.follow) { waved = true; pal.play('Wave'); pal.smile = .8; if (!save.met) say(story.greet, 5) }
   }
-  man.speed = damp(man.speed, goal, 8, dt); if (man.speed < .03) man.speed = 0
-  if (man.speed && !busy) { man.pos.x += Math.sin(man.yaw) * man.speed * dt; man.pos.z += Math.cos(man.yaw) * man.speed * dt; collide(man.pos, .3, world.colliders) }
-  man.pickLevel(cam.position.distanceTo(man.pos)); if (!busy && !man.shot) man.smile = damp(man.smile, d < 4 ? .5 : .1, 2, dt)
+  pal.speed = damp(pal.speed, goal, 8, dt); if (pal.speed < .03) pal.speed = 0
+  if (pal.speed && !busy) { pal.pos.x += Math.sin(pal.yaw) * pal.speed * dt; pal.pos.z += Math.cos(pal.yaw) * pal.speed * dt; collide(pal.pos, .3, world.colliders) }
+  pal.pickLevel(cam.position.distanceTo(pal.pos)); if (!busy && !pal.shot) pal.smile = damp(pal.smile, d < 4 ? .5 : .1, 2, dt)
 }
 function moveCamera(dt, input) {
   if (!playing) { const a = 0.32 + Math.sin(time * .07) * .3; cam.position.set(Math.sin(a) * 13.2, 2.5 + Math.sin(time * .11) * .3, Math.cos(a) * 13.2); cam.lookAt(-.4, 2.5, 0); return }
@@ -183,17 +267,18 @@ function updateLights(dt) {
   for (const q of lamps) { if (q.source && !near.includes(q.source)) { q.k = damp(q.k, 0, 7, dt); if (q.k < .03) q.source = null } else if (!q.source) { const s = near.find(n => !lamps.some(o => o.source === n)); if (s) { q.source = s; q.l.position.copy(s.p); q.k = 0 } } else q.k = damp(q.k, 1, 5, dt)
     if (q.source) { const f = q.source.flicker; q.l.intensity = q.k * q.source.power * 6 * (1 + Math.sin(time * 9 + f) * .07 + Math.sin(time * 15.3 + f * 2) * .06) } else q.l.intensity = 0 }
   const c = playing ? player.pos : V(); moon.target.position.set(Math.round(c.x * 4) / 4, 0, Math.round(c.z * 4) / 4); moon.position.copy(moon.target.position).addScaledVector(moonDir, 1.6)
-  fill.position.copy(cam.position); fill.target.position.copy(target); treeLight.intensity = 26 + Math.sin(time * 1.7) * 2; twinkle.emissiveIntensity = (save.finale ? 7 : 4.6) + Math.sin(time * 2.3) * 1.4 + Math.sin(time * 5.1) * .8
+  fill.position.copy(cam.position); fill.target.position.copy(target); treeLight.intensity = 26 + Math.sin(time * 1.7) * 2; twinkle.emissiveIntensity = (found.length === presents.length ? 7 : 4.6) + Math.sin(time * 2.3) * 1.4 + Math.sin(time * 5.1) * .8
 }
 function step(dt) {
   frameDt = dt; time += dt; const input = controls.read()
   for (let i = timers.length; i--;) if ((timers[i].t -= dt) <= 0) timers.splice(i, 1)[0].r()
-  if (playing && !busy) { const list = findActions(); showActions(list); for (const [k, i] of [['KeyE', 0], ['KeyQ', 1]]) if (input.press.has(k) && list[i]) { act(list[i].name, list[i].arg); break } }
-  movePlayer(dt, input); moveMan(dt); settle(player, dt); settle(man, dt); player.update(dt); man.update(dt)
-  if (held) { held.k = Math.min(1, held.k + dt * 4); player.root.updateMatrixWorld(true); player.hands(tmp); player.forward(ray, 0); tmp.x += Math.sin(player.yaw) * .13; tmp.z += Math.cos(player.yaw) * .13; tmp.y -= held.p.h * .62; held.p.root.position.lerp(tmp, held.k); held.p.root.rotation.y = player.yaw }
+  if (playing && !busy) { const list = findActions(); showActions(list); EMOTES.forEach((n, i) => { if (input.press.has('Digit' + (i + 1))) emote(n) }); for (const [k, i] of [['KeyE', 0], ['KeyQ', 1]]) if (input.press.has(k) && list[i]) { act(list[i].name, list[i].arg); break } }
+  movePlayer(dt, input); movePal(dt); settle(player, dt); settle(pal, dt); player.update(dt); if (pal.root.visible) pal.update(dt)
+  moveHearts(dt); share()
+  for (const [who, h] of holds) { h.k = Math.min(1, h.k + dt * 4); who.root.updateMatrixWorld(true); who.hands(tmp); tmp.x += Math.sin(who.yaw) * .13; tmp.z += Math.cos(who.yaw) * .13; tmp.y -= h.p.h * .62; h.p.root.position.lerp(tmp, h.k); h.p.root.rotation.y = who.yaw }
   moveCamera(dt, input); updateLights(dt)
   if (trees.length > 1) { const d = Math.hypot(cam.position.x, cam.position.z), i = trees.length === 3 ? (d < 8 ? 0 : d < 17 ? 1 : 2) : d < 13 ? 0 : 1; trees.forEach((t, k) => { t.visible = k === i }) }
-  if ((hint -= dt) < 0) { hint = 3.4; for (const p of presents) if (!p.found && p !== held?.p) sparks.burst(p.at.clone().add(V(0, .35, 0)), 5, .35) }
+  if ((hint -= dt) < 0) { hint = 3.4; for (const p of presents) if (!p.found && ![...holds.values()].some(h => h.p === p)) sparks.burst(p.at.clone().add(V(0, .35, 0)), 5, .35) }
   if (captionTimer > 0 && (captionTimer -= dt) <= 0) $('#caption').classList.remove('on')
   if (playing && (saveTimer += dt) > 5 && !busy && !sitting) { saveTimer = 0; Object.assign(save, {x: player.pos.x, z: player.pos.z, yaw: player.yaw}); store() }
   const f = world.spots.fire; sound.update(time, Math.hypot(player.pos.x - f.x, player.pos.z - f.z)); tick(time, gl.domElement.height, cam.fov, cam, snow); dome.position.copy(cam.position)
@@ -202,13 +287,23 @@ const render = () => composer ? composer.render() : gl.render(scene, cam)
 let last = 0
 function frame(now) { requestAnimationFrame(frame); if (document.hidden) { last = now; return } const ms = now - last; last = now; step(Math.min(.05, ms / 1000)); render(); if (playing && document.visibilityState === 'visible') governor.frame(ms) }
 
-function begin(withSound) { playing = true; yaw = player.yaw + Math.PI; pitch = .14; target.set(player.pos.x, 1.28, player.pos.z); intro.classList.add('gone'); setTimeout(() => { intro.hidden = true }, 1200); $('#hud').hidden = false; if (withSound) sound.start() }
+function begin(withSound, together = false) {
+  if (playing) return
+  if (together) {
+    seat ||= makeRoom(); role = seat.role; if (role === 'man') { player = man; pal = woman } history.replaceState(null, '', linkFor(seat.room, role))
+    if (save.room !== seat.room) { Object.assign(save, {room: seat.room, together: [], x: role === 'man' ? .9 : -.4, z: 14.4, yaw: Math.PI}); store() }
+    useFound(save.together); player.pos.set(save.x, 0, save.z); player.yaw = save.yaw; player.setLevel(0); collide(player.pos, .3, world.colliders); net = new Link(seat, receive)
+  }
+  playing = true; yaw = player.yaw + Math.PI; pitch = .14; target.set(player.pos.x, 1.28, player.pos.z); intro.classList.add('gone'); setTimeout(() => { intro.hidden = true }, 1200); $('#hud').hidden = false; status(); if (withSound) sound.start()
+}
 collide(player.pos, .3, world.colliders); step(1 / 60); render()
-start.disabled = false; start.firstElementChild.textContent = save.met ? 'Return to the village' : story.begin
-$('#intro small').textContent = matchMedia('(pointer:coarse)').matches ? 'Left thumb to walk, swipe to look around' : 'WASD to walk, Shift to run, drag to look, E to interact'
-start.onclick = () => begin(true)
-if (sessionStorage.snowfallResume) { delete sessionStorage.snowfallResume; begin(false); addEventListener('pointerdown', () => sound.start(), {once: true}) }
-addEventListener('visibilitychange', () => { if (document.hidden) { store(); sound.ctx?.suspend() } else if (playing) sound.ctx?.resume() })
-if (params.has('debug')) window.snowfall = {T, scene, cam, gl, player, man, world, presents, save, act, controls, governor, begin, tier, step, render, view(y, p, d) { yaw = y; pitch = p; dist = d; camDist = d }, look(px, py, pz, x, y, z) { cam.position.set(px, py, pz); cam.lookAt(x, y, z); tick(time, gl.domElement.height, cam.fov, cam, snow) }, get state() { return {busy, sitting, actions: actions.map(a => a.label), yaw, camDist, caption: $('#caption').textContent} }}
+const canLink = await online, alone = $('#alone'), hint0 = $('#intro small')
+hint0.textContent = matchMedia('(pointer:coarse)').matches ? 'Left thumb to walk, swipe to look around' : 'WASD to walk, Shift to run, drag to look, E to interact'
+start.disabled = false; start.firstElementChild.textContent = canLink ? seat ? story.together.join : story.together.begin : save.met ? 'Return to the village' : story.begin
+start.onclick = () => begin(true, canLink)
+alone.textContent = story.together.alone; alone.hidden = !canLink || !!seat?.invited; alone.onclick = () => begin(true)
+if (sessionStorage.snowfallResume) { const together = sessionStorage.snowfallResume === 'together' && canLink; delete sessionStorage.snowfallResume; begin(false, together); addEventListener('pointerdown', () => sound.start(), {once: true}) }
+addEventListener('visibilitychange', () => { if (document.hidden) { store(); player.speed = 0; sentAt = 0; share(); sound.ctx?.suspend() } else if (playing) { heardAt = performance.now(); sound.ctx?.resume() } })
+if (params.has('debug')) window.snowfall = {T, scene, cam, gl, get player() { return player }, get man() { return pal }, get net() { return net }, get found() { return found }, emote, track, seat: () => seat, world, presents, save, act, controls, governor, begin, tier, step, render, view(y, p, d) { yaw = y; pitch = p; dist = d; camDist = d }, look(px, py, pz, x, y, z) { cam.position.set(px, py, pz); cam.lookAt(x, y, z); tick(time, gl.domElement.height, cam.fov, cam, snow) }, get state() { return {busy, sitting, actions: actions.map(a => a.label), yaw, camDist, caption: $('#caption').textContent} }}
 if (!params.has('manual')) requestAnimationFrame(frame)
 document.documentElement.dataset.ready = '1'
