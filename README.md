@@ -4,6 +4,21 @@
 
 [Full views](previews/Views.jpg) · [Levels](previews/Levels.jpg) · [Sampled actions](previews/Actions.jpg) · [Integration and backlog](CLAUDE.md)
 
+## Play the game
+
+![The village square](previews/game/square.jpg)
+
+Needs Node 24. There is no build step.
+
+~~~sh
+npm start        # open http://localhost:5180
+npm run phone    # also lets devices on the same Wi-Fi connect, and prints the address
+~~~
+
+- All in-game words are in `game/story.js`.
+- `npm run pack` rebuilds `game/assets` and `vendor` after a model changes (run `npm ci` first). `python tools/textures.py` rebuilds the village surfaces.
+- [Progress](PROGRESS.md) and [asset requests](ASSET_REQUESTS.md)
+
 ## Inventory
 
 | Asset | Height | Triangles at LOD0 / LOD1 / LOD2 | Materials | Maps | Clips |

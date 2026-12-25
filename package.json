@@ -6,6 +6,9 @@
   },
   "name": "snowfall-assets",
   "scripts": {
+    "start": "node tools/serve.mjs",
+    "phone": "node tools/serve.mjs --lan",
+    "pack": "node tools/pack.mjs",
     "test": "node tools/verify.mjs"
   },
   "private": true
